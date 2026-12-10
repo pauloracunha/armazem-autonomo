@@ -1,0 +1,174 @@
+package com.armazemautonomo.player;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/** Jogador anônimo: o id é também o token que o navegador guarda. */
+@Entity
+@Table(name = "players")
+public class Player {
+
+    @Id
+    private UUID id;
+
+    @Column(nullable = false)
+    private long money;
+
+    /** Turnos já jogados (e número do próximo turno, que define os pedidos). */
+    @Column(nullable = false)
+    private int shifts;
+
+    /** Script comum: roda primeiro em todos os robôs. */
+    @Column(length = 20_000)
+    private String code;
+
+    /** Script próprio de cada robô, na ordem dos ids (pode ter mais entradas que robôs atuais). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "player_robot_scripts", joinColumns = @JoinColumn(name = "player_id"))
+    @OrderColumn(name = "slot")
+    @Column(name = "code", nullable = false, length = 20_000)
+    private List<String> robotScripts = new ArrayList<>();
+
+    /** Código da trilha de contratos (os mapas são outros, então fica separado do turno livre). */
+    @Column(name = "contract_code", nullable = false, length = 20_000)
+    private String contractCode = "";
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "player_contract_scripts", joinColumns = @JoinColumn(name = "player_id"))
+    @OrderColumn(name = "slot")
+    @Column(name = "code", nullable = false, length = 20_000)
+    private List<String> contractScripts = new ArrayList<>();
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    /** Bloqueio otimista: duas compras simultâneas não gastam o mesmo dinheiro duas vezes. */
+    @Version
+    private long version;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "player_upgrades", joinColumns = @JoinColumn(name = "player_id"))
+    @Column(name = "upgrade_id", nullable = false, length = 40)
+    private Set<String> upgrades = new HashSet<>();
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "player_contracts", joinColumns = @JoinColumn(name = "player_id"))
+    @Column(name = "contract_id", nullable = false, length = 20)
+    private Set<String> contracts = new HashSet<>();
+
+    protected Player() {
+    }
+
+    /** Jogador novo: código da trilha (comum + robôs); o do turno livre começa vazio. */
+    public Player(UUID id, String contractCode, List<String> contractScripts, Instant createdAt) {
+        this.id = id;
+        this.code = "";
+        this.contractCode = contractCode;
+        this.contractScripts = new ArrayList<>(contractScripts);
+        this.createdAt = createdAt;
+    }
+
+    /** Semente estável dos pedidos deste jogador. */
+    public long seed() {
+        return id.getMostSignificantBits() ^ id.getLeastSignificantBits();
+    }
+
+    public void earn(long amount) {
+        money += amount;
+    }
+
+    public void buy(String upgradeId, long cost) {
+        if (cost > money) {
+            throw new IllegalStateException("Saldo insuficiente");
+        }
+        money -= cost;
+        upgrades.add(upgradeId);
+    }
+
+    public int nextShift() {
+        return ++shifts;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public long getMoney() {
+        return money;
+    }
+
+    public int getShifts() {
+        return shifts;
+    }
+
+    public String getCode() {
+        return code;
+    }
+
+    public List<String> getRobotScripts() {
+        return List.copyOf(robotScripts);
+    }
+
+    public String getContractCode() {
+        return contractCode;
+    }
+
+    public List<String> getContractScripts() {
+        return List.copyOf(contractScripts);
+    }
+
+    /** Salva os scripts do turno livre; {@code null} em robots mantém os scripts por robô atuais. */
+    public void setScripts(String common, List<String> robots) {
+        this.code = common;
+        replace(robotScripts, robots);
+    }
+
+    /** Salva os scripts da trilha de contratos. */
+    public void setContractScripts(String common, List<String> robots) {
+        this.contractCode = common == null ? "" : common;
+        replace(contractScripts, robots);
+    }
+
+    private static void replace(List<String> target, List<String> robots) {
+        if (robots != null) {
+            target.clear();
+            robots.forEach(r -> target.add(r == null ? "" : r));
+        }
+    }
+
+    public Set<String> getUpgrades() {
+        return Set.copyOf(upgrades);
+    }
+
+    public Set<String> getContracts() {
+        return Set.copyOf(contracts);
+    }
+
+    /** Melhorias e contratos concluídos: o que conta para os requisitos da árvore. */
+    public Set<String> achievements() {
+        Set<String> all = new HashSet<>(upgrades);
+        all.addAll(contracts);
+        return all;
+    }
+
+    public void completeContract(String contractId, long reward) {
+        if (contracts.add(contractId)) {
+            money += reward;
+        }
+    }
+}

@@ -1,0 +1,154 @@
+package com.armazemautonomo.api;
+
+import com.armazemautonomo.economy.Contract;
+import com.armazemautonomo.economy.Upgrade;
+import com.armazemautonomo.economy.UpgradeCatalog;
+import com.armazemautonomo.economy.ShiftGoal;
+import com.armazemautonomo.economy.WarehouseBuilder;
+import com.armazemautonomo.player.Player;
+import com.armazemautonomo.player.PlayerService;
+import com.armazemautonomo.player.ShiftRecord;
+import com.armazemautonomo.sim.Floor;
+import com.armazemautonomo.sim.RunResult;
+import com.armazemautonomo.sim.Scenario;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** Contratos JSON da API. */
+public final class GameDtos {
+
+    private GameDtos() {
+    }
+
+    public record Point(int x, int y) { }
+
+    public record ShelfView(int x, int y, String item) { }
+
+    public record FloorView(String id, int width, int height, List<String> tiles, List<ShelfView> shelves,
+                            List<Point> docks, List<Point> robots) {
+
+        static FloorView of(Floor floor) {
+            return new FloorView(floor.id(), floor.width(), floor.height(), floor.rows(),
+                    floor.shelves().entrySet().stream()
+                            .map(e -> new ShelfView(e.getKey().x(), e.getKey().y(), e.getValue()))
+                            .sorted(Comparator.comparingInt(ShelfView::y).thenComparingInt(ShelfView::x))
+                            .toList(),
+                    floor.docks().stream().map(p -> new Point(p.x(), p.y())).toList(),
+                    floor.robotStarts().stream().map(p -> new Point(p.x(), p.y())).toList());
+        }
+    }
+
+    /** @param urgent prazo bem mais curto que o normal do turno (e valor dobrado) */
+    public record OrderView(String item, int arrival, int deadline, int value, boolean urgent) {
+
+        static List<OrderView> of(Scenario scenario) {
+            int normal = scenario.orders().stream().mapToInt(o -> o.deadline() - o.arrival()).max().orElse(0);
+            return scenario.orders().stream()
+                    .map(o -> new OrderView(o.item(), o.arrival(), o.deadline(), o.value(),
+                            o.deadline() - o.arrival() < normal * 3 / 4))
+                    .toList();
+        }
+    }
+
+    public record Requirement(String id, String name, boolean owned) { }
+
+    public record UpgradeView(String id, String category, String categoryLabel, String name, String description,
+                              long cost, List<Requirement> requires, boolean owned, boolean available,
+                              boolean affordable) {
+
+        static UpgradeView of(Upgrade upgrade, Player player) {
+            Set<String> done = player.achievements();
+            List<Requirement> requires = upgrade.requires().stream()
+                    .map(id -> new Requirement(id, UpgradeCatalog.requirementName(id), done.contains(id)))
+                    .toList();
+            return new UpgradeView(upgrade.id(), upgrade.category().name(), upgrade.category().label(),
+                    upgrade.name(), upgrade.description(), upgrade.cost(), requires, player.getUpgrades().contains(upgrade.id()),
+                    UpgradeCatalog.requirementsMet(upgrade, done), player.getMoney() >= upgrade.cost());
+        }
+    }
+
+    public record HistoryEntry(int number, String status, long earnings, int delivered, int onTime, int totalOrders,
+                               int ticks, boolean goal, Instant at) {
+
+        static HistoryEntry of(ShiftRecord r) {
+            return new HistoryEntry(r.getNumber(), r.getStatus(), r.getEarnings(), r.getDelivered(), r.getOnTime(),
+                    r.getTotalOrders(), r.getTicks(), r.isGoalAchieved(), r.getCreatedAt());
+        }
+    }
+
+    /** Item da trilha de contratos. */
+    public record ContractSummary(String id, int number, String title, List<String> unlocks, long reward,
+                                  boolean done, boolean current) { }
+
+    /** O contrato atual, com a aula e o cenário. */
+    public record ContractView(String id, int number, String title, String goal, List<String> lesson, String example,
+                               List<String> unlocks, String hint, String starter, long reward, int maxTicks,
+                               FloorView floor, List<OrderView> orders) {
+
+        static ContractView of(Contract c) {
+            Scenario s = c.scenario();
+            return new ContractView(c.id(), c.number(), c.title(), c.goal(), c.lesson(), c.example(), c.unlocks(),
+                    c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s.floor()), OrderView.of(s));
+        }
+    }
+
+    /** Uma palavra ou função da linguagem e o contrato que a ensina. */
+    public record SyllabusEntry(String word, int contract, boolean learned) { }
+
+    /**
+     * Tudo que o cliente precisa para desenhar o armazém, a trilha e a loja.
+     *
+     * @param contract   contrato atual (nulo quando a trilha acabou)
+     * @param freeShifts turnos livres já liberados
+     * @param commonTab  a aba Comum já foi apresentada
+     */
+    /**
+     * @param code / robotScripts                 scripts do turno livre
+     * @param contractCode / contractRobots       scripts da trilha de contratos
+     * @param bestTicks                           turno completo mais rápido (nulo se ainda não houve)
+     * @param nextGoal                            meta opcional do próximo turno livre
+     */
+    public record PlayerState(UUID token, long money, int nextShift, long bestEarnings, Integer bestTicks,
+                              String code, List<String> robotScripts,
+                              String contractCode, List<String> contractRobots,
+                              String starterRobot, GoalView nextGoal,
+                              ContractView contract, List<ContractSummary> contracts, boolean freeShifts,
+                              boolean commonTab, List<SyllabusEntry> syllabus,
+                              WarehouseBuilder.Stats stats, FloorView floor, List<OrderView> nextOrders,
+                              List<UpgradeView> upgrades, List<HistoryEntry> history) { }
+
+    /**
+     * @param code   script comum (roda primeiro em todos os robôs)
+     * @param robots script próprio de cada robô, pelo id; opcional (nulo mantém os salvos)
+     */
+    public record ShiftRequest(@NotNull @Size(max = 20_000) String code,
+                               @Size(max = 8) List<@Size(max = 20_000) String> robots,
+                               PlayerService.Mode mode) { }
+
+    /** @param mode de qual modo é o código (padrão: turno livre) */
+    public record CodeRequest(@NotNull @Size(max = 20_000) String code,
+                              @Size(max = 8) List<@Size(max = 20_000) String> robots,
+                              PlayerService.Mode mode) { }
+
+    /** Meta opcional do turno livre. */
+    public record GoalView(String kind, String text, long reward, boolean achieved) {
+
+        static GoalView of(ShiftGoal goal, boolean achieved) {
+            return goal == null ? null : new GoalView(goal.kind().name(), goal.text(), goal.reward(), achieved);
+        }
+    }
+
+    /**
+     * @param earnings dinheiro creditado: recompensa do contrato cumprido ou faturamento do turno livre
+     * @param contract id do contrato jogado (nulo no turno livre)
+     */
+    public record ShiftResponse(PlayerService.Mode mode, int number, String contract, boolean completed,
+                                long earnings, long balance, FloorView floor, List<OrderView> orders,
+                                int maxTicks, RunResult result, GoalView goal) { }
+}

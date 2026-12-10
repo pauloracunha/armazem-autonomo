@@ -1,0 +1,1231 @@
+// Fluxo do jogo: título → turno (código, execução no servidor, replay) ⇄ árvore de melhorias.
+// O dinheiro e as compras vivem no servidor; o navegador só guarda o token do jogador.
+
+import { Scene, ROBOT_COLORS } from "./renderer.js";
+import { sfx, toggleMute, isMuted } from "./audio.js";
+import { Editor, highlightLine } from "./editor.js";
+import { itemPalette, itemIconURL, itemSymbol } from "./pixel.js";
+
+const $ = (id) => document.getElementById(id);
+const pad = (n, size = 3) => String(n).padStart(size, "0");
+const money = (n) => `$${Number(n).toLocaleString("pt-BR")}`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const icon = (item) => `<img class="item-icon" src="${itemIconURL(item)}" alt="" title="${escapeHtml(itemSymbol(item).name)}">`;
+
+const TOKEN_KEY = "armazem:token";
+const SPEEDS = [{ label: "1×", tps: 5 }, { label: "2×", tps: 10 }, { label: "4×", tps: 20 }, { label: "8×", tps: 40 }, { label: "½×", tps: 2.5 }];
+const CATEGORY_ICONS = { FROTA: "🤖", GALPAO: "▦", PRODUTOS: "▣", OPERACAO: "⏱", MODULOS: "⚙" };
+
+const state = {
+  screen: "title",
+  player: null,
+  pendingPlayer: null, // estado novo do jogador, aplicado quando o resultado do turno aparece
+  level: null,
+  shift: null, // resposta do último turno executado
+  result: null,
+  cash: [], // dinheiro acumulado por quadro do replay
+  playhead: 0,
+  playing: false,
+  lastFrame: 0,
+  hudFrame: -1,
+  outcomeShown: true,
+  speed: 0,
+  running: false,
+  briefed: false,
+  title: { frames: null, playhead: 0, lastFrame: 0 },
+};
+
+const scene = new Scene($("game-canvas"));
+const titleScene = new Scene($("title-canvas"));
+// ================================================================ scripts: aba Comum + uma aba por robô
+
+let saveTimer = 0;
+/**
+ * Um editor por aba (textarea próprio: cada aba mantém seu Ctrl+Z e sua rolagem).
+ * Contratos e turno livre têm mapas diferentes, então cada modo tem o seu conjunto de abas.
+ */
+const editorSets = { CONTRACT: { common: null, robots: [] }, FREE: { common: null, robots: [] } };
+let editors = editorSets.CONTRACT;
+const robotColor = (id) => ROBOT_COLORS[id % ROBOT_COLORS.length];
+
+function createEditor() {
+  const wrap = document.createElement("div");
+  wrap.className = "editor";
+  wrap.hidden = true;
+  wrap.innerHTML = `
+    <div class="gutter-wrap"><pre class="gutter" aria-hidden="true">1</pre></div>
+    <div class="code-wrap">
+      <pre class="highlight" aria-hidden="true"></pre>
+      <textarea spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+    </div>`;
+  $("editor-stack").append(wrap);
+  const ed = new Editor({
+    textarea: wrap.querySelector("textarea"),
+    highlight: wrap.querySelector(".highlight"),
+    gutter: wrap.querySelector(".gutter"),
+    onChange: () => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveScripts, 800);
+      renderTabs();
+    },
+    onRun: () => run(),
+  });
+  ed.wrap = wrap;
+  return ed;
+}
+
+function editorFor(tab) {
+  return tab === "common" ? editors.common : editors.robots[tab];
+}
+
+function currentEditor() {
+  return editorFor(state.tab);
+}
+
+/** Cria as abas que faltam (ex.: robô novo comprado) sem mexer no que o jogador está digitando. */
+function syncEditors(p) {
+  editors = editorSets[state.mode];
+  const contract = state.mode === "CONTRACT";
+  if (!editors.common) {
+    editors.common = createEditor();
+    editors.common.value = (contract ? p.contractCode : p.code) ?? "";
+  }
+  while (editors.robots.length < Math.max(robotsInMode(p), 1)) {
+    const id = editors.robots.length;
+    const ed = createEditor();
+    const saved = (contract ? p.contractRobots : p.robotScripts)[id];
+    // primeiro turno livre: um esqueleto que só usa o que já foi ensinado
+    ed.value = saved ?? (!contract && id === 0 ? p.starterRobot : "");
+    editors.robots.push(ed);
+  }
+  // abre na aba onde está o laço principal: R0 para quem começou agora, Comum para quem veio da versão antiga
+  if (state.tab === undefined) state.tab = isBlank(editors.robots[0]?.value ?? "") && !isBlank(editors.common.value) ? "common" : 0;
+  selectTab(state.tab, false);
+}
+
+function scripts() {
+  return { code: editors.common.value, robots: editors.robots.map((e) => e.value), mode: state.mode };
+}
+
+function saveScripts() {
+  if (editors.common) playerApi("/me/code", { method: "PUT", body: scripts() });
+}
+
+/** Só comentários e espaços: o robô roda apenas o Comum. */
+const isBlank = (code) => !code.replace(/\/\/.*$/gm, "").trim();
+
+/** Quantos robôs o modo atual usa: o contrato tem o seu cenário; o turno livre, o armazém comprado. */
+function robotsInMode(p = state.player) {
+  return state.mode === "CONTRACT" && p.contract ? p.contract.floor.robots.length : p.stats.robots;
+}
+
+/** A aba Comum só aparece quando a trilha a apresenta (ou se já houver código nela). */
+function commonVisible() {
+  return !!state.player?.commonTab || !isBlank(editors.common?.value ?? "");
+}
+
+function renderTabs() {
+  const tabs = (commonVisible() ? [{ key: "common", label: "⚙ Comum", title: "Roda primeiro em todos os robôs" }] : [])
+    .concat(editors.robots.slice(0, robotsInMode()).map((e, id) => ({ key: id, label: `R${id}`, color: robotColor(id), title: `Script do robô ${id}`, empty: isBlank(e.value) })));
+  $("script-tabs").innerHTML = tabs.map((t, i) => `
+    <button class="script-tab${t.key === state.tab ? " active" : ""}${t.empty ? " empty" : ""}${state.errorTab === t.key ? " has-error" : ""}"
+      role="tab" aria-selected="${t.key === state.tab}" data-tab="${t.key}" title="${t.title} (Alt+${i})"
+      ${t.color ? `style="--robot:${t.color}"` : ""}>
+      ${t.color ? `<i class="dot" aria-hidden="true"></i>` : ""}${t.label}${t.empty ? `<small>vazio</small>` : ""}
+    </button>`).join("");
+  $("script-tabs").querySelectorAll("[data-tab]").forEach((b) => {
+    b.onclick = () => {
+      sfx.click();
+      selectTab(b.dataset.tab === "common" ? "common" : Number(b.dataset.tab));
+    };
+  });
+  // no começo da trilha há um robô e nenhuma aba Comum: editor simples, sem abas
+  const single = tabs.length === 1;
+  $("script-tabs").hidden = single;
+  $("tab-hint").hidden = single;
+  const ed = currentEditor();
+  $("tab-hint").innerHTML = state.tab === "common"
+    ? `Roda <b>primeiro em todos</b> os robôs. Funções definidas aqui valem em todas as abas.`
+    : isBlank(ed?.value ?? "")
+      ? `Aba vazia: o robô ${state.tab} executa só o <b>Comum</b>.`
+      : `Só o <b>robô ${state.tab}</b>, logo depois do Comum. Clique num robô no armazém para trocar.`;
+}
+
+function selectTab(tab, focus = true) {
+  if (tab === "common" && !commonVisible()) tab = 0;
+  if (tab !== "common" && (!editors.robots[tab] || tab >= robotsInMode())) tab = commonVisible() ? "common" : 0;
+  state.tab = tab;
+  const active = editorFor(tab).wrap;
+  document.querySelectorAll("#editor-stack .editor").forEach((w) => { w.hidden = w !== active; });
+  $("term-file").textContent = tab === "common" ? "comum.robo" : `robo-${tab}.robo`;
+  $("term-file").style.color = tab === "common" ? "" : robotColor(tab);
+  scene.selected = tab === "common" ? null : tab;
+  currentEditor().refresh();
+  renderTabs();
+  renderConsole(state.logs);
+  if (focus) currentEditor().textarea.focus();
+}
+
+/** Leva o jogador à aba e à linha do erro. */
+function showErrorAt(scope, robot, line) {
+  for (const ed of [editors.common, ...editors.robots]) if (ed.errorLine) ed.setError(null);
+  const tab = scope === "ROBOT" ? robot : "common";
+  state.errorTab = tab;
+  selectTab(tab);
+  currentEditor().setError(line);
+}
+
+function clearErrors() {
+  state.errorTab = undefined;
+  for (const ed of [editors.common, ...editors.robots]) if (ed.errorLine) ed.setError(null);
+  renderTabs();
+}
+
+// ================================================================ API
+
+async function api(path, { method = "GET", body, headers = {} } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, body: data };
+}
+
+function playerApi(path, options = {}) {
+  return api(`/api/players${path}`, { ...options, headers: { "X-Player-Token": localStorage.getItem(TOKEN_KEY) ?? "" } });
+}
+
+/** Recupera o jogador salvo neste navegador ou cria um novo. */
+async function ensurePlayer() {
+  if (state.player) return state.player;
+  if (localStorage.getItem(TOKEN_KEY)) {
+    const { ok, body } = await playerApi("/me");
+    if (ok) return applyPlayer(body);
+  }
+  const { ok, body } = await api("/api/players", { method: "POST" });
+  if (!ok) throw new Error(body.detail ?? "Não foi possível criar o jogo");
+  localStorage.setItem(TOKEN_KEY, body.token);
+  return applyPlayer(body);
+}
+
+function applyPlayer(p) {
+  state.player = p;
+  // modo válido: contrato enquanto houver; turno livre só depois de liberado
+  if (!state.mode || (state.mode === "CONTRACT" && !p.contract) || (state.mode === "FREE" && !p.freeShifts)) {
+    state.mode = p.contract ? "CONTRACT" : "FREE";
+  }
+  $("money").textContent = Number(p.money).toLocaleString("pt-BR");
+  updateTopBar();
+  renderManual();
+  const buyable = p.upgrades.filter((u) => !u.owned && u.available && u.affordable).length;
+  $("shop-badge").hidden = buyable === 0;
+  $("shop-badge").textContent = buyable;
+  document.querySelectorAll("[data-module]").forEach((el) =>
+    el.classList.toggle("locked", !p.stats.modules.includes(el.dataset.module)));
+  syncEditors(p);
+  return p;
+}
+
+function updateTopBar() {
+  const p = state.player;
+  const contract = state.mode === "CONTRACT" && p.contract;
+  $("top-kind").textContent = contract ? "CONTRATO" : "TURNO";
+  // com o resultado de um turno na tela, mostra o número dele (o próximo só depois de "Próximo turno")
+  const shown = state.shift?.mode === "FREE" ? state.shift.number : p.nextShift;
+  $("top-shift").textContent = pad(contract ? p.contract.number : shown, 2);
+  $("top-title").textContent = contract
+    ? p.contract.title
+    : `Galpão ${p.stats.width}×${p.stats.height} · ${plural(p.stats.robots, "robô", "robôs")}`;
+  $("mode-switch").hidden = !p.freeShifts || state.screen !== "game";
+  $("mode-switch").querySelectorAll("[data-mode]").forEach((b) => {
+    const disabled = b.dataset.mode === "CONTRACT" && !p.contract;
+    b.disabled = disabled;
+    b.title = disabled ? "Trilha concluída!" : b.title;
+    b.classList.toggle("primary", b.dataset.mode === state.mode);
+    b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode));
+  });
+}
+
+function setMode(mode) {
+  if (mode === state.mode) return;
+  // salva o código do modo que está saindo antes de trocar de abas
+  clearTimeout(saveTimer);
+  saveScripts();
+  clearErrors();
+  state.mode = mode;
+  state.result = null;
+  state.shift = null;
+  state.tab = undefined;
+  updateTopBar();
+  syncEditors(state.player);
+  loadPreview();
+  briefing();
+}
+
+// ================================================================ manual: só o que já foi ensinado
+
+const FUNCTIONS = new Set(["move", "pick", "drop", "wait", "x", "y", "holding", "robot_id", "robot_count", "tick",
+  "order_count", "order", "shelf_x", "shelf_y", "dock_x", "dock_y", "can_move", "print"]);
+const word = (w) => `<code>${escapeHtml(w)}${FUNCTIONS.has(w) ? "()" : ""}</code>`;
+
+const MANUAL = [
+  { group: "Ações", note: "gastam 1 tick", items: [
+    ["move", "move(dir)", "anda 1 casa · devolve true se andou"],
+    ["pick", "pick()", "pega o item da estante onde está"],
+    ["drop", "drop()", "entrega o item na doca listrada · numa estante do mesmo item, devolve"],
+    ["wait", "wait()", "fica parado 1 tick"]] },
+  { group: "Direções", items: [
+    ["east", "east", "leste: anda para a direita na régua x"],
+    ["west", "west", "oeste: anda para a esquerda na régua x"],
+    ["north", "north", "norte: sobe (y diminui)"],
+    ["south", "south", "sul: desce (y aumenta)"]] },
+  { group: "Repetição e decisão", items: [
+    ["while", "while cond do … end", "repete o bloco enquanto cond for verdadeira"],
+    ["true", "true", "verdadeiro (while true repete para sempre)"],
+    ["if", "if cond then … else … end", "escolhe um caminho; compare com == ou !="],
+    ["elif", "elif cond then", "mais uma condição dentro do if"],
+    ["not", "not   and   or", "inverte / exige as duas / basta uma"],
+    ["break", "break", "sai do while na hora"],
+    ["false", "false   nil", "falso / nada (ex.: holding() de mãos vazias)"]] },
+  { group: "Variáveis e funções", items: [
+    ["let", "let nome = valor", "cria uma variável; depois nome = novo valor"],
+    ["fn", "fn nome(a, b) … end", "cria uma função; declare fora do while"],
+    ["return", "return valor", "devolve um valor e sai da função"]] },
+  { group: "Sensores", note: "grátis, não gastam tick", items: [
+    ["order", "order(i)", "item do pedido i (0 = o mais antigo)"],
+    ["order_count", "order_count()", "quantos pedidos estão esperando"],
+    ["print", "print(v)", "escreve no console"],
+    ["x", "x()   y()", "onde o robô está"],
+    ["shelf_x", "shelf_x(item)   shelf_y(item)", "onde fica a estante do item"],
+    ["dock_x", "dock_x()   dock_y()", "a doca mais próxima"],
+    ["can_move", "can_move(dir)", "a casa vizinha está livre?"],
+    ["holding", "holding()", "o item na mão (ou nil)"],
+    ["tick", "tick()", "o tick atual"],
+    ["robot_id", "robot_id()   robot_count()", "quem sou eu / quantos robôs"]] },
+];
+
+const MODULE_DOCS = [
+  ["scanner", "order_deadline(i)   order_value(i)", "prazo e valor do pedido i"],
+  ["gps", "path_dir(x, y)", "direção do 1º passo do menor caminho até (x, y)"],
+  ["radar", "robot_x(i)   robot_y(i)", "posição do robô i"],
+  ["inventario", "stock(x, y)", "unidades na estante em (x, y) (nil se não é estante)"],
+  ["inventario", "nearest_x(item)   nearest_y(item)", "a estante do item mais perto a pé, de preferência com estoque"],
+  ["despacho", "claim(i)", "reserva o pedido i para este robô · false se já tinha dono"],
+  ["despacho", "claimed(i)", "o pedido i já foi reservado?"],
+  ["garra-2", "cargo_count()   cargo(i)", "quantos itens carrega / o item i da caçamba"],
+];
+
+function renderManual() {
+  const p = state.player;
+  const learned = new Set(p.syllabus.filter((e) => e.learned).map((e) => e.word));
+  const pending = p.syllabus.filter((e) => !e.learned).length;
+  let html = "";
+  for (const { group, note, items } of MANUAL) {
+    const known = items.filter(([w]) => learned.has(w));
+    if (!known.length) continue;
+    html += `<h3>${group}${note ? ` <small>${note}</small>` : ""}</h3><dl>`
+      + known.map(([, code, text]) => `<dt><code>${escapeHtml(code)}</code></dt><dd>${escapeHtml(text)}</dd>`).join("")
+      + "</dl>";
+  }
+  if (learned.has("if")) html += `<p class="hint">Comparações: <code>== != &lt; &gt; &lt;= &gt;=</code> · contas: <code>+ - * / %</code> · textos entre aspas: <code>"chip"</code></p>`;
+  const modules = MODULE_DOCS.filter(([m]) => p.stats.modules.includes(m));
+  if (modules.length) {
+    html += `<h3>Módulos <small>comprados na árvore</small></h3><dl>`
+      + modules.map(([, code, text]) => `<dt><code>${escapeHtml(code)}</code></dt><dd>${escapeHtml(text)}</dd>`).join("") + "</dl>";
+  }
+  if (p.commonTab) {
+    html += `<h3>Scripts por robô</h3><p>A aba <b>Comum</b> roda primeiro em todos os robôs; depois cada robô roda a sua aba
+      (<b>R0</b>, <b>R1</b>…). Clique num robô no armazém para abrir a aba dele.</p>`;
+  }
+  if (pending) html += `<p class="locked-count">🔒 Novos comandos aparecem a cada contrato, quando você precisar deles.</p>`;
+  $("manual-words").innerHTML = html;
+}
+
+/** Meta opcional do turno livre, no HUD. {@code achieved}: undefined na prévia, true/false no resultado. */
+function renderGoal(goal, achieved) {
+  $("hud-goal").hidden = !goal;
+  if (!goal) return;
+  $("hud-goal").classList.toggle("met", achieved === true);
+  $("hud-goal").classList.toggle("missed", achieved === false);
+  $("hud-goal-text").innerHTML = `${achieved === true ? "✓ " : achieved === false ? "✗ " : ""}${escapeHtml(goal.text)}
+    <b>+${money(goal.reward)}</b>`;
+}
+
+/**
+ * Analisa o replay: colisões por robô e o maior período em que cada um ficou parado tentando andar
+ * (provável travamento entre robôs ou contra a parede).
+ */
+function trafficReport(frames) {
+  const robots = frames[0].robots.map((r, id) => ({ id, hits: 0, best: null, cur: null }));
+  for (let i = 1; i < frames.length; i++) {
+    const f = frames[i], prev = frames[i - 1];
+    for (const rb of robots) {
+      const now = f.robots[rb.id], before = prev.robots[rb.id];
+      const hit = f.events.some((e) => e.robot === rb.id && (e.type === "BUMP" || e.type === "BLOCKED"));
+      if (hit) rb.hits++;
+      if (now.x === before.x && now.y === before.y) {
+        rb.cur ??= { start: prev.tick, x: now.x, y: now.y, ticks: 0, hits: 0, frame: i - 1 };
+        rb.cur.ticks++;
+        if (hit) rb.cur.hits++;
+      } else {
+        rb.cur = null;
+      }
+      // conta como travado só se, parado, ele tentou andar várias vezes
+      if (rb.cur && rb.cur.hits >= 3 && (!rb.best || rb.cur.ticks > rb.best.ticks)) rb.best = { ...rb.cur };
+    }
+  }
+  const total = robots.reduce((n, r) => n + r.hits, 0);
+  const stuck = robots.filter((r) => r.best && r.best.ticks >= 8).map((r) => ({ robot: r.id, ...r.best }));
+  return { total, stuck };
+}
+
+function trafficHtml(report, robots) {
+  if (!report.total) return robots > 1 ? `<p class="traffic ok">🚦 Nenhuma colisão no turno.</p>` : "";
+  const lines = report.stuck.map((s) => `
+    <li><button class="link" data-jump="${s.frame}" data-robot="${s.robot}">
+      <i class="dot" style="--robot:${robotColor(s.robot)}"></i>Robô ${s.robot} ficou travado <b>${s.ticks} ticks</b>
+      em (${s.x}, ${s.y}) a partir do tick ${s.start}</button></li>`).join("");
+  return `<div class="traffic">
+    <p>🚦 <b>${plural(report.total, "colisão", "colisões")}</b> (batidas em parede ou em outro robô).
+      ${report.stuck.length ? "Clique para ver no replay:" : "O chão vermelho no replay mostra onde."}</p>
+    ${lines ? `<ul>${lines}</ul>` : ""}
+    ${report.stuck.length && robots > 1 ? `<p class="hint">Dois robôs insistindo um contra o outro travam para sempre.
+      Dê prioridade a um (o outro espera ou desvia)${state.mode === "FREE" ? ": veja o contrato “Trânsito”" : ""}.</p>` : ""}
+  </div>`;
+}
+
+/** Liga os botões "ver no replay" de um relatório de trânsito no modal aberto. */
+function bindTrafficJumps() {
+  $("modal-body").querySelectorAll("[data-jump]").forEach((b) => {
+    b.onclick = () => {
+      $("modal").close();
+      state.playing = false;
+      state.playhead = Number(b.dataset.jump);
+      selectTab(Number(b.dataset.robot), false);
+      updateTransport();
+      updateHud(true);
+    };
+  });
+}
+
+/** Novidade de um contrato: os comandos ensinados, ou a técnica quando não há comando novo. */
+function novelty(unlocks) {
+  return unlocks.length ? unlocks.map(word).join(" ") : `<span class="technique">técnica, sem comando novo</span>`;
+}
+
+/** Converte planta + pedidos da API no formato que o renderizador desenha. */
+function levelFrom(floor, orders, maxTicks) {
+  return { ...floor, orders, maxTicks };
+}
+
+// ================================================================ telas
+
+function show(name) {
+  state.screen = name;
+  document.body.dataset.screen = name;
+  for (const s of ["title", "shop", "game"]) $(`screen-${s}`).hidden = s !== name;
+  const inGame = name !== "title";
+  $("top-level").hidden = !inGame;
+  $("money-box").hidden = !inGame;
+  $("btn-shop").hidden = name !== "game";
+  $("btn-shift").hidden = name !== "shop";
+  if (state.player) updateTopBar();
+}
+
+async function route() {
+  const hash = location.hash;
+  if (hash === "#melhorias" || hash === "#turno") {
+    try {
+      await ensurePlayer();
+    } catch (err) {
+      showTitle();
+      connectionError(err);
+      return;
+    }
+    if (hash === "#melhorias") showShop();
+    else openShift();
+  } else {
+    showTitle();
+  }
+}
+
+async function showTitle() {
+  show("title");
+  if (titleScene.level) {
+    titleScene.activate();
+    titleScene.resize();
+    return;
+  }
+  // a tela inicial mostra uma execução real do motor num armazém já evoluído
+  const { ok, body } = await api("/api/demo");
+  if (!ok) return;
+  titleScene.setLevel(levelFrom(body.floor, body.orders, body.maxTicks));
+  titleScene.setFrames(body.result.frames);
+  state.title = { frames: body.result.frames, playhead: 0, lastFrame: 0 };
+}
+
+/** Prepara a tela de jogo com a prévia do próximo turno (sem replay). */
+function loadPreview() {
+  const p = state.player;
+  state.shift = null;
+  state.playedContract = null;
+  state.result = null;
+  state.cash = [];
+  state.level = state.mode === "CONTRACT" && p.contract
+    ? levelFrom(p.contract.floor, p.contract.orders, p.contract.maxTicks)
+    : levelFrom(p.floor, p.nextOrders, p.stats.maxTicks);
+  state.playhead = 0;
+  state.playing = false;
+  state.lastFrame = 0;
+  state.hudFrame = -1;
+  state.outcomeShown = true;
+  clearTimeout(state.outcomeTimer);
+  $("btn-skip").hidden = true;
+  scene.setLevel(state.level);
+  $("hud-max").textContent = pad(state.level.maxTicks);
+  state.logs = null;
+  renderConsole(null);
+  const contract = state.mode === "CONTRACT" && p.contract;
+  $("hud-cash-label").textContent = contract ? "RECOMPENSA" : "CAIXA DO TURNO";
+  updateTopBar();
+  renderGoal(contract ? null : p.nextGoal);
+  $("btn-heat").disabled = true;
+  $("btn-run").firstChild.textContent = contract ? "▶ EXECUTAR " : "▶ EXECUTAR TURNO ";
+  selectTab(state.tab, false);
+  updateTransport();
+  updateHud(true);
+}
+
+function openShift() {
+  show("game");
+  if (!state.result) loadPreview();
+  else {
+    scene.activate();
+    scene.resize();
+  }
+  if (!state.briefed) {
+    state.briefed = true;
+    briefing();
+  }
+}
+
+// ================================================================ árvore de melhorias
+
+function showShop() {
+  show("shop");
+  renderShop();
+}
+
+function renderShop() {
+  const p = state.player;
+  $("shop-money").textContent = money(p.money);
+
+  const thumb = Scene.thumbnail(levelFrom(p.floor, p.nextOrders, p.stats.maxTicks));
+  thumb.className = "thumb";
+  $("plant-thumb").replaceChildren(thumb);
+  const s = p.stats;
+  $("plant-stats").innerHTML = `
+    <dt>Galpão</dt><dd>${s.width}×${s.height}</dd>
+    <dt>Robôs</dt><dd>${s.robots}</dd>
+    <dt>Docas</dt><dd>${s.docks}</dd>
+    <dt>Estantes</dt><dd>${s.shelves} · ${s.stockCapacity} un. cada, +1 a cada ${s.restockTicks} ticks</dd>
+    <dt>Caçamba</dt><dd>${s.carry} ${s.carry > 1 ? "itens" : "item"} por robô</dd>
+    <dt>Produtos</dt><dd>${s.items.map(icon).join(" ")}</dd>
+    <dt>Turno</dt><dd>${s.maxTicks} ticks · ${s.orders} pedidos</dd>
+    <dt>Prazo</dt><dd>${s.deadlineWindow} ticks por pedido</dd>
+    <dt>Módulos</dt><dd>${s.modules.length ? s.modules.join(", ") : "—"}</dd>
+    <dt>Recorde</dt><dd>${money(p.bestEarnings)} num turno</dd>`;
+  $("trail").innerHTML = p.contracts.map((c) => `
+    <li class="${c.done ? "done" : c.current ? "current" : "locked"}">
+      <span>${c.done ? "✓" : c.current ? "▶" : "🔒"} ${pad(c.number, 2)}</span>
+      <b>${escapeHtml(c.title)}</b>
+      <small>${c.done || c.current ? novelty(c.unlocks) : ""}</small>
+    </li>`).join("");
+  $("history").innerHTML = p.history.length
+    ? p.history.map((h) => `<li><span>T${pad(h.number, 2)}</span><b>+${money(h.earnings)}</b>
+        <small>${h.delivered}/${h.totalOrders}${h.goal ? " · ★ meta" : ""}${h.status === "RUNTIME_ERROR" ? " · pane" : ""}</small></li>`).join("")
+    : `<li class="dim">Nenhum turno ainda.</li>`;
+
+  const byCategory = new Map();
+  for (const u of p.upgrades) {
+    if (!byCategory.has(u.category)) byCategory.set(u.category, { label: u.categoryLabel, items: [] });
+    byCategory.get(u.category).items.push(u);
+  }
+  $("tree").replaceChildren(...[...byCategory].map(([category, { label, items }]) => {
+    const col = document.createElement("section");
+    col.className = "branch";
+    col.innerHTML = `<h3><span aria-hidden="true">${CATEGORY_ICONS[category] ?? "•"}</span> ${escapeHtml(label)}</h3>`;
+    items.forEach((u, i) => col.append(upgradeCard(u, i)));
+    return col;
+  }));
+}
+
+function upgradeCard(u, index) {
+  const status = u.owned ? "owned" : !u.available ? "locked" : u.affordable ? "buyable" : "expensive";
+  const card = document.createElement("article");
+  card.className = `node ${status}`;
+  card.style.setProperty("--delay", `${index * 50}ms`);
+  const reqs = u.requires.filter((r) => !r.owned);
+  card.innerHTML = `
+    <div class="node-head"><h4>${escapeHtml(u.name)}</h4><span class="cost">${u.owned ? "✓" : money(u.cost)}</span></div>
+    <p>${escapeHtml(u.description)}</p>
+    ${reqs.length ? `<p class="req">🔒 Requer: ${reqs.map((r) => escapeHtml(r.name)).join(", ")}</p>` : ""}
+    ${u.owned ? `<span class="tag">INSTALADO</span>`
+      : `<button class="pbtn ${status === "buyable" ? "primary" : ""}" ${status === "buyable" ? "" : "disabled"}>
+           ${status === "locked" ? "Bloqueado" : status === "expensive" ? `Faltam ${money(u.cost - state.player.money)}` : `Comprar · ${money(u.cost)}`}
+         </button>`}`;
+  card.querySelector("button")?.addEventListener("click", () => purchase(u, card));
+  return card;
+}
+
+async function purchase(u, card) {
+  const { ok, body } = await playerApi(`/me/upgrades/${u.id}`, { method: "POST" });
+  if (!ok) {
+    sfx.error();
+    card.classList.remove("shake");
+    void card.offsetWidth;
+    card.classList.add("shake");
+    toast(body.detail ?? "Compra recusada");
+    return;
+  }
+  sfx.star(2);
+  applyPlayer(body);
+  state.result = null; // o armazém mudou: a próxima visita ao turno mostra a planta nova
+  state.briefed = false;
+  renderShop();
+  const fresh = [...document.querySelectorAll(".node h4")].find((h) => h.textContent === u.name)?.closest(".node");
+  fresh?.classList.add("just-bought");
+  toast(`${u.name} instalado!`);
+}
+
+function toast(text) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = text;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+// ================================================================ modais
+
+function openModal(html, actions = {}, kind = "") {
+  const modal = $("modal");
+  const body = $("modal-body");
+  body.className = `modal-body ${kind}`;
+  body.innerHTML = html;
+  body.querySelectorAll("[data-action]").forEach((btn) => {
+    btn.onclick = () => {
+      sfx.click();
+      modal.close();
+      actions[btn.dataset.action]?.();
+    };
+  });
+  if (modal.open) modal.close();
+  modal.showModal();
+  body.querySelector(".pbtn.primary")?.focus();
+}
+
+function briefing() {
+  if (state.mode === "CONTRACT" && state.player.contract) {
+    contractBriefing();
+    return;
+  }
+  const p = state.player;
+  const s = p.stats;
+  openModal(`
+    <p class="kicker">ORDEM DE SERVIÇO · TURNO ${pad(p.nextShift, 2)}</p>
+    <h2 class="modal-title">Galpão ${s.width}×${s.height}</h2>
+    <p class="brief-text">Os pedidos chegam ao longo do turno. Cada entrega no prazo paga o valor cheio;
+      atrasada, paga ${s.latePercent === 50 ? "metade" : `${s.latePercent}%`}. Cada estante guarda ${s.stockCapacity} unidades
+      e recebe 1 a cada ${s.restockTicks} ticks: <code>pick()</code> numa estante vazia falha. Use o lucro na <b>árvore de melhorias</b> para crescer.</p>
+    <ul class="bonus-list">
+      <li><b class="express">EXPRESSA</b> entregue até a metade do prazo: <b>+${s.expressPercent}%</b></li>
+      <li><b>⚡ URGENTE</b> metade do prazo, valor em dobro</li>
+      <li><b>TURNO COMPLETO</b> tudo entregue antes do fim: <b>+$1</b> a cada 2 ticks que sobrarem</li>
+    </ul>
+    ${p.nextGoal ? `<p class="goal">🎯 Meta: ${escapeHtml(p.nextGoal.text)} <b>+${money(p.nextGoal.reward)}</b></p>` : ""}
+    <ul class="brief-facts">
+      <li><b>${s.robots}</b> ${s.robots > 1 ? "robôs" : "robô"}</li>
+      <li><b>${s.orders}</b> pedidos</li>
+      <li><b>${s.maxTicks}</b> ticks de turno</li>
+      <li>saldo <b>${money(p.money)}</b></li>
+    </ul>
+    <div class="item-legend">
+      <span class="hud-label">PRODUTOS</span>
+      ${s.items.map((it) => `<span class="legend-item">${icon(it)} ${escapeHtml(it)} <small>${itemSymbol(it).name}</small></span>`).join("")}
+    </div>
+    ${p.history.length ? `<p class="best">Recorde: ${money(p.bestEarnings)} num turno${p.bestTicks
+      ? ` · turno completo mais rápido: ${p.bestTicks} ticks` : ""}</p>` : ""}
+    <div class="modal-actions">
+      <button class="pbtn" data-action="manual">? Manual</button>
+      <button class="pbtn primary" data-action="go">Assumir o turno ▶</button>
+    </div>`, {
+    go: () => {
+      sfx.start();
+      currentEditor().textarea.focus();
+    },
+    manual: () => $("manual").showModal(),
+  }, "briefing");
+}
+
+function sample(code) {
+  return `<pre class="sample">${code.split("\n").map(highlightLine).join("\n")}</pre>`;
+}
+
+/** A aula do contrato: objetivo, novidade, explicação, exemplo e dica. */
+function contractBriefing() {
+  const p = state.player;
+  const c = p.contract;
+  const r0 = editors.robots[0];
+  const canStarter = c.starter && r0.value.trim() !== c.starter.trim();
+  openModal(`
+    <p class="kicker">CONTRATO ${pad(c.number, 2)} DE ${pad(p.contracts.length, 2)} · RECOMPENSA ${money(c.reward)}</p>
+    <h2 class="modal-title">${escapeHtml(c.title)}</h2>
+    <p class="goal">🎯 ${escapeHtml(c.goal)}</p>
+    <div class="new-words"><span class="hud-label">NOVIDADE</span>${novelty(c.unlocks)}</div>
+    ${c.lesson.map((t) => `<p class="brief-text">${escapeHtml(t)}</p>`).join("")}
+    ${sample(c.example)}
+    <details class="hint-box"><summary>💡 Precisa de uma dica?</summary><p>${escapeHtml(c.hint)}</p></details>
+    <div class="modal-actions">
+      <button class="pbtn" data-action="manual">? Manual</button>
+      ${canStarter ? `<button class="pbtn" data-action="starter" title="Substitui o código (Ctrl+Z desfaz)">Usar código inicial</button>` : ""}
+      <button class="pbtn primary" data-action="go">Começar ▶</button>
+    </div>`, {
+    go: () => {
+      sfx.start();
+      currentEditor().textarea.focus();
+    },
+    starter: () => {
+      selectTab(0);
+      r0.textarea.select();
+      r0.insert(c.starter);
+    },
+    manual: () => $("manual").showModal(),
+  }, "briefing");
+}
+
+function showContractOutcome(r, shift, played, previous) {
+  const p = state.player;
+  const crashed = r.status === "RUNTIME_ERROR";
+  if (shift.completed) {
+    sfx.win();
+    const next = p.contract;
+    const freeUnlocked = !previous.freeShifts && p.freeShifts;
+    const newlyAvailable = p.upgrades.filter((u) => !u.owned && u.available
+      && !previous.upgrades.find((o) => o.id === u.id)?.available);
+    openModal(`
+      <p class="kicker">CONTRATO ${pad(played.number, 2)} · ${escapeHtml(played.title)}</p>
+      <h2 class="modal-title big win">CONTRATO CUMPRIDO!</h2>
+      <div class="payout"><span>RECOMPENSA</span><b data-count="${shift.earnings}" data-prefix="+$">+$0</b></div>
+      <p class="brief-text">${played.unlocks.length ? `Agora você sabe usar: ${novelty(played.unlocks)}`
+        : "Técnica dominada: seus robôs sabem dividir o caminho."}</p>
+      ${freeUnlocked ? `<p class="record">🏭 TURNOS LIVRES LIBERADOS: ganhe dinheiro e invista na árvore de melhorias!</p>` : ""}
+      ${newlyAvailable.length ? `<p class="brief-text">Liberado na árvore: <b>${newlyAvailable.map((u) => escapeHtml(u.name)).join(", ")}</b></p>` : ""}
+      ${next ? `<div class="next-contract"><span class="hud-label">PRÓXIMO</span>
+          <b>Contrato ${pad(next.number, 2)}: ${escapeHtml(next.title)}</b>
+          <span>novidade: ${novelty(next.unlocks)}</span></div>`
+        : `<p class="record">TRILHA CONCLUÍDA! Você conhece toda a linguagem. Agora é otimizar o armazém.</p>`}
+      <div class="modal-actions">
+        <button class="pbtn" data-action="replay">⟲ Replay</button>
+        ${p.freeShifts ? `<button class="pbtn" data-action="free">🏭 Turno livre</button>` : ""}
+        ${next ? `<button class="pbtn primary" data-action="next">Próximo contrato ▶</button>` : ""}
+      </div>`, {
+      replay,
+      free: () => setMode("FREE"),
+      next: () => { loadPreview(); briefing(); },
+    }, "win");
+    animateCounts();
+    return;
+  }
+  crashed ? sfx.error() : sfx.fail();
+  openModal(`
+    <p class="kicker">CONTRATO ${pad(played.number, 2)} · ${r.delivered}/${r.totalOrders} entregues</p>
+    <h2 class="modal-title big ${crashed ? "error" : "fail"}">${crashed ? "PANE NO ROBÔ" : "AINDA NÃO"}</h2>
+    <p class="brief-text">${crashed ? `Linha ${r.error.line}: ${escapeHtml(r.error.message)}` : escapeHtml(r.message)}</p>
+    <p class="goal">🎯 ${escapeHtml(played.goal)}</p>
+    ${r.frames[0].robots.length > 1 ? trafficHtml(trafficReport(r.frames), r.frames[0].robots.length) : ""}
+    <details class="hint-box" open><summary>💡 Dica</summary><p>${escapeHtml(played.hint)}</p></details>
+    <p class="hint">Assista ao replay passo a passo (→) para ver onde o robô se perdeu.</p>
+    <div class="modal-actions">
+      <button class="pbtn" data-action="replay">⟲ Replay</button>
+      <button class="pbtn" data-action="lesson">📋 Rever a aula</button>
+      <button class="pbtn primary" data-action="fix">${crashed ? `Corrigir linha ${r.error.line}` : "Tentar de novo"}</button>
+    </div>`, {
+    replay,
+    lesson: () => contractBriefing(),
+    fix: () => crashed ? showErrorAt(r.error.scope, r.error.robot, r.error.line) : currentEditor().textarea.focus(),
+  }, crashed ? "error" : "fail");
+  bindTrafficJumps();
+}
+
+function showOutcome() {
+  state.outcomeShown = true;
+  $("btn-skip").hidden = true;
+  const r = state.result;
+  const shift = state.shift;
+  const previous = state.player;
+  const before = previous.money;
+  if (state.pendingPlayer) {
+    applyPlayer(state.pendingPlayer);
+    state.pendingPlayer = null;
+  }
+  if (shift.mode === "CONTRACT") {
+    showContractOutcome(r, shift, state.playedContract, previous);
+    return;
+  }
+  const p = state.player;
+  const newlyBuyable = p.upgrades.filter((u) => !u.owned && u.available && u.affordable && u.cost > before);
+  const sum = (type) => r.frames.reduce((n, f) => n + f.events.filter((e) => e.type === type)
+    .reduce((m, e) => m + (e.amount ?? 0), 0), 0);
+  const parts = [["Entregas", sum("DELIVER")], ["Expressas", sum("EXPRESS")], ["Turno completo", sum("BONUS")],
+    ["Meta", shift.goal?.achieved ? shift.goal.reward : 0]].filter(([, v], i) => i === 0 || v > 0);
+  const traffic = trafficReport(r.frames);
+  const fastest = r.delivered === r.totalOrders && !crashedRun(r) && previous.bestTicks != null && r.ticks < previous.bestTicks;
+  renderGoal(shift.goal, shift.goal?.achieved);
+  const crashed = r.status === "RUNTIME_ERROR";
+  const late = r.delivered - r.onTime;
+  if (crashed) sfx.error();
+  else if (shift.earnings > 0) sfx.win();
+  else sfx.fail();
+
+  openModal(`
+    <p class="kicker">TURNO ${pad(shift.number, 2)} · ${escapeHtml(r.message)}</p>
+    <h2 class="modal-title big ${crashed ? "error" : shift.earnings > 0 ? "win" : "fail"}">
+      ${crashed ? "PANE NO ROBÔ" : shift.earnings > 0 ? "TURNO ENCERRADO" : "NENHUMA ENTREGA"}</h2>
+    ${crashed ? `<p class="brief-text mono">Robô ${r.error.robot} · ${r.error.scope === "ROBOT" ? `aba R${r.error.robot}` : "aba Comum"}, linha ${r.error.line}: ${escapeHtml(r.error.message)}</p>` : ""}
+    <div class="payout"><span>FATURAMENTO</span><b data-count="${shift.earnings}" data-prefix="+$">+$0</b></div>
+    <p class="breakdown">${parts.map(([k, v]) => `${k} <b>${money(v)}</b>`).join(" · ")}</p>
+    ${shift.goal ? `<p class="goal ${shift.goal.achieved ? "met" : "missed"}">${shift.goal.achieved ? "✓ META CUMPRIDA" : "✗ Meta"}:
+      ${escapeHtml(shift.goal.text)} <b>+${money(shift.goal.reward)}</b></p>` : ""}
+    ${fastest ? `<p class="record">NOVO RECORDE: turno completo em ${r.ticks} ticks!</p>` : ""}
+    ${trafficHtml(traffic, r.frames[0].robots.length)}
+    <div class="score-grid">
+      <div class="${r.delivered === r.totalOrders ? "met" : ""}"><span>ENTREGAS</span><b>${r.delivered}/${r.totalOrders}</b><small>${r.onTime} no prazo${late ? ` · ${late} atrasada${late > 1 ? "s" : ""}` : ""}</small></div>
+      <div><span>TICKS</span><b data-count="${r.ticks}">0</b><small>de ${shift.maxTicks}</small></div>
+      <div><span>SALDO</span><b>${money(shift.balance)}</b><small>${plural(r.codeSize, "token", "tokens")} de código</small></div>
+    </div>
+    ${newlyBuyable.length ? `<p class="record">NOVA MELHORIA AO SEU ALCANCE: ${newlyBuyable.map((u) => escapeHtml(u.name)).join(" · ")}</p>` : ""}
+    <div class="modal-actions">
+      <button class="pbtn" data-action="replay">⟲ Replay</button>
+      ${crashed ? `<button class="pbtn" data-action="fix">Corrigir linha ${r.error.line}</button>` : ""}
+      <button class="pbtn ${newlyBuyable.length ? "primary" : ""}" data-action="shop">▲ Melhorias</button>
+      <button class="pbtn ${newlyBuyable.length ? "" : "primary"}" data-action="next">Próximo turno ▶</button>
+    </div>`, {
+    replay,
+    fix: () => showErrorAt(r.error.scope, r.error.robot, r.error.line),
+    shop: () => { location.hash = "#melhorias"; },
+    next: () => { loadPreview(); currentEditor().textarea.focus(); },
+  }, crashed ? "error" : "win");
+  bindTrafficJumps();
+  animateCounts();
+}
+
+const crashedRun = (r) => r.status === "RUNTIME_ERROR";
+
+function animateCounts() {
+  $("modal-body").querySelectorAll("[data-count]").forEach((el) => {
+    const target = Number(el.dataset.count);
+    const prefix = el.dataset.prefix ?? "";
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / 900);
+      el.textContent = prefix + Math.round(target * (1 - (1 - t) ** 3)).toLocaleString("pt-BR");
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function connectionError(err) {
+  openModal(`<h2 class="modal-title error">Sem conexão</h2><p class="brief-text">${escapeHtml(err.message)}</p>
+    <div class="modal-actions"><button class="pbtn primary" data-action="ok">OK</button></div>`, {}, "error");
+}
+
+// ================================================================ execução
+
+async function run() {
+  if (state.running || !state.player || state.screen !== "game") return;
+  state.running = true;
+  // cancela o replay/resultado da execução anterior
+  clearTimeout(state.outcomeTimer);
+  clearTimeout(saveTimer);
+  state.playing = false;
+  if (!state.outcomeShown && state.pendingPlayer) {
+    applyPlayer(state.pendingPlayer);
+    state.pendingPlayer = null;
+  }
+  state.outcomeShown = true;
+  $("btn-skip").hidden = true;
+  const btn = $("btn-run");
+  btn.disabled = true;
+  btn.classList.add("busy");
+  sfx.click();
+  try {
+    clearErrors();
+    const { ok, status, body } = await playerApi("/me/shifts", { method: "POST", body: scripts() });
+    if (!ok) {
+      sfx.error();
+      const tabsShown = !$("script-tabs").hidden;
+      const where = !tabsShown ? "" : body.scope === "ROBOT" ? `ABA R${body.robot} · ` : "ABA COMUM · ";
+      if (status === 422 && body.line) showErrorAt(body.scope, body.robot, body.line);
+      openModal(`
+        <p class="kicker">${status === 422 && body.line ? `${where}LINHA ${body.line} · COLUNA ${body.column}` : `HTTP ${status}`}</p>
+        <h2 class="modal-title big error">${escapeHtml(body.title ?? "Erro")}</h2>
+        <p class="brief-text mono">${escapeHtml(body.detail ?? "Falha na requisição.")}</p>
+        <p class="hint">${state.mode === "CONTRACT" ? "Corrija e tente de novo: não custa nada." : "O turno não foi consumido."}</p>
+        <div class="modal-actions"><button class="pbtn primary" data-action="fix">Corrigir</button></div>`,
+      { fix: () => currentEditor().textarea.focus() }, "error");
+      return;
+    }
+    state.shift = body;
+    state.playedContract = state.player.contract;
+    state.result = body.result;
+    state.level = levelFrom(body.floor, body.orders, body.maxTicks);
+    let total = 0;
+    state.cash = body.result.frames.map((f) => (total += f.events.reduce((sum, e) => sum + (e.amount ?? 0), 0)));
+    scene.setLevel(state.level);
+    scene.setFrames(body.result.frames);
+    $("btn-heat").disabled = !scene.collisions.length;
+    $("hud-max").textContent = pad(body.maxTicks);
+
+    const err = body.result.error;
+    if (err) {
+      state.errorTab = err.scope === "ROBOT" ? err.robot : "common";
+      editorFor(state.errorTab).setError(err.line);
+      renderTabs();
+    }
+    state.logs = body.result.logs;
+    renderConsole(state.logs);
+    state.outcomeShown = false;
+    replay();
+    sfx.start();
+    const me = await playerApi("/me");
+    if (me.ok) state.pendingPlayer = me.body;
+  } catch (err) {
+    connectionError(err);
+  } finally {
+    state.running = false;
+    btn.disabled = false;
+    btn.classList.remove("busy");
+  }
+}
+
+function replay() {
+  if (!state.result) return;
+  state.playhead = 0;
+  state.lastFrame = 0;
+  state.playing = true;
+  scene.particles = [];
+  $("btn-skip").hidden = state.outcomeShown;
+  updateTransport();
+}
+
+function renderConsole(logs) {
+  const el = $("console");
+  if (!logs) {
+    el.innerHTML = `<span class="dim">// print() aparece aqui</span>`;
+    return;
+  }
+  if (!logs.length) {
+    el.innerHTML = `<span class="dim">// nenhum print() neste turno</span>`;
+    return;
+  }
+  // cada linha na cor do robô; com a aba de um robô aberta, as dos outros ficam apagadas
+  el.innerHTML = logs.map((l) => {
+    const other = typeof state.tab === "number" && l.robot !== state.tab;
+    return `<span class="log${other ? " other" : ""}" style="--robot:${robotColor(l.robot)}"><span class="dim">t${pad(l.tick)}</span> <b>r${l.robot}</b> ${escapeHtml(l.text)}</span>`;
+  }).join("\n");
+}
+
+// ================================================================ HUD
+
+function frames() {
+  return state.result?.frames ?? null;
+}
+
+const MAX_TICKETS = 9;
+
+function updateHud(force = false) {
+  const f = frames();
+  const index = f ? Math.min(Math.floor(state.playhead), f.length - 1) : 0;
+  if (!force && index === state.hudFrame) return;
+  state.hudFrame = index;
+  const frame = f?.[index];
+  const tick = frame?.tick ?? 0;
+  $("hud-tick").textContent = pad(tick);
+  $("hud-tick-bar").style.width = `${(tick / state.level.maxTicks) * 100}%`;
+  $("scrub").value = index;
+
+  const delivered = new Set(frame?.deliveredOrders ?? []);
+  const orders = state.level.orders;
+  const contract = state.mode === "CONTRACT" && (state.shift?.mode ?? "CONTRACT") === "CONTRACT" && state.player.contract;
+  $("hud-cash").textContent = contract ? money((state.playedContract ?? state.player.contract).reward) : money(state.cash[index] ?? 0);
+  $("hud-delivered").textContent = `${delivered.size}/${orders.length} entregues`;
+
+  // sem replay: prévia dos primeiros pedidos do turno; no replay: os que já chegaram e faltam entregar
+  const visible = orders
+    .map((o, i) => ({ ...o, i }))
+    .filter((o) => (f ? o.arrival <= tick && !delivered.has(o.i) : true))
+    .slice(0, MAX_TICKETS);
+  const hidden = (f ? orders.filter((o, i) => o.arrival <= tick && !delivered.has(i)).length : orders.length) - visible.length;
+  $("hud-orders").innerHTML = visible.map((o) => {
+    const late = f && o.value && tick > o.deadline;
+    return `<li class="${late ? "late" : ""}${o.urgent ? " urgent" : ""}" ${o.urgent ? 'title="Urgente: metade do prazo, valor em dobro"' : ""}>
+      ${icon(o.item)}<span>${o.urgent ? "⚡" : ""}${escapeHtml(o.item)}</span>
+      <small>${o.value ? `${f ? `≤${o.deadline}` : `t${o.arrival}`} · $${o.value}` : f ? "" : `chega t${o.arrival}`}</small></li>`;
+  }).join("") + (hidden > 0 ? `<li class="more">+${hidden}</li>` : "")
+    + (f && !visible.length ? `<li class="more">fila vazia</li>` : "");
+}
+
+function updateTransport() {
+  const f = frames();
+  const has = !!f && f.length > 1;
+  for (const id of ["btn-restart", "btn-play-pause", "btn-step", "scrub"]) $(id).disabled = !has;
+  $("scrub").max = has ? f.length - 1 : 0;
+  $("btn-play-pause").textContent = state.playing ? "❚❚" : "▶";
+  $("btn-speed").textContent = SPEEDS[state.speed].label;
+}
+
+// ================================================================ loop principal
+
+let last = 0;
+function loop(now) {
+  const t = now / 1000;
+  const dt = Math.min(0.1, last ? t - last : 0);
+  last = t;
+
+  if (state.screen === "game" && state.level) {
+    const f = frames();
+    if (f && state.playing) {
+      const end = f.length - 1;
+      state.playhead = Math.min(end, state.playhead + dt * SPEEDS[state.speed].tps);
+      while (state.lastFrame < Math.floor(state.playhead)) {
+        state.lastFrame++;
+        scene.fireEvents(f[state.lastFrame], f[state.lastFrame - 1]);
+        frameSound(f[state.lastFrame], f[state.lastFrame - 1]);
+      }
+      if (state.playhead >= end) {
+        state.playing = false;
+        updateTransport();
+        if (!state.outcomeShown) {
+          const result = state.result;
+          clearTimeout(state.outcomeTimer);
+          state.outcomeTimer = setTimeout(() => state.result === result && !state.outcomeShown && showOutcome(), 350);
+        }
+      }
+    }
+    scene.render(t, state.playhead);
+    updateHud();
+  } else if (state.screen === "title" && titleScene.level) {
+    const tf = state.title.frames;
+    if (tf) {
+      const tt = state.title;
+      tt.playhead += dt * 6;
+      if (tt.playhead >= tf.length + 6) {
+        tt.playhead = 0;
+        tt.lastFrame = 0;
+      }
+      while (tt.lastFrame < Math.min(Math.floor(tt.playhead), tf.length - 1)) {
+        tt.lastFrame++;
+        titleScene.fireEvents(tf[tt.lastFrame], tf[tt.lastFrame - 1]);
+      }
+    }
+    titleScene.render(t, Math.min(state.title.playhead, (tf?.length ?? 1) - 1));
+  }
+  requestAnimationFrame(loop);
+}
+
+function frameSound(frame, previous) {
+  const types = new Set(frame.events.map((e) => e.type));
+  if (types.has("DELIVER")) sfx.deliver();
+  else if (types.has("BUMP") || types.has("BLOCKED")) sfx.bump();
+  else if (types.has("PICK")) sfx.pick();
+  else if (SPEEDS[state.speed].tps <= 10 && frame.robots.some((r, i) => r.x !== previous.robots[i].x || r.y !== previous.robots[i].y)) sfx.step();
+}
+
+// ================================================================ controles
+
+$("btn-run").onclick = () => run();
+$("btn-heat").onclick = () => {
+  scene.heatOn = !scene.heatOn;
+  $("btn-heat").setAttribute("aria-pressed", String(scene.heatOn));
+  $("btn-heat").classList.toggle("off", !scene.heatOn);
+  sfx.click();
+};
+$("btn-reset").onclick = () => {
+  const ed = currentEditor();
+  ed.textarea.focus();
+  ed.textarea.select();
+  // via insert: o Ctrl+Z desfaz a restauração
+  const p = state.player;
+  ed.insert(state.tab === "common" ? ""
+    : state.mode === "CONTRACT" && p.contract ? p.contract.starter : p.starterRobot);
+  sfx.click();
+};
+$("btn-play-pause").onclick = () => togglePlay();
+$("btn-restart").onclick = () => {
+  state.playhead = 0;
+  state.lastFrame = 0;
+  state.playing = true;
+  updateTransport();
+};
+$("btn-step").onclick = () => step();
+$("btn-speed").onclick = () => {
+  state.speed = (state.speed + 1) % SPEEDS.length;
+  sfx.click();
+  updateTransport();
+};
+$("btn-skip").onclick = () => {
+  const f = frames();
+  if (!f) return;
+  state.playhead = f.length - 1;
+  state.lastFrame = f.length - 1;
+};
+$("scrub").oninput = (e) => {
+  state.playing = false;
+  state.playhead = Number(e.target.value);
+  state.lastFrame = state.playhead;
+  updateTransport();
+};
+document.querySelectorAll("#mode-switch [data-mode]").forEach((b) => {
+  b.onclick = () => { sfx.click(); setMode(b.dataset.mode); };
+});
+$("btn-shop").onclick = () => { sfx.click(); location.hash = "#melhorias"; };
+$("btn-shift").onclick = () => { sfx.click(); location.hash = "#turno"; };
+$("btn-go-shift").onclick = () => { sfx.start(); location.hash = "#turno"; };
+$("go-title").onclick = () => { sfx.click(); location.hash = ""; };
+$("btn-play").onclick = () => { sfx.start(); location.hash = "#turno"; };
+$("btn-manual").onclick = () => { sfx.click(); $("manual").showModal(); };
+$("btn-sound").onclick = () => updateSoundButton(toggleMute());
+$("btn-contrast").onclick = () => {
+  sfx.click();
+  setContrast(localStorage.getItem("armazem:contrast") !== "1");
+};
+
+function setContrast(on) {
+  localStorage.setItem("armazem:contrast", on ? "1" : "0");
+  document.body.dataset.contrast = on ? "high" : "normal";
+  $("btn-contrast").setAttribute("aria-pressed", String(on));
+  $("btn-contrast").title = on ? "Alto contraste ligado" : "Alto contraste desligado";
+  scene.setContrast(on);
+  titleScene.setContrast(on);
+}
+document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => b.closest("dialog").close(); });
+
+function updateSoundButton(muted) {
+  $("btn-sound").textContent = muted ? "✕" : "♪";
+  $("btn-sound").setAttribute("aria-pressed", String(!muted));
+  $("btn-sound").title = muted ? "Som desligado" : "Som ligado";
+}
+
+function togglePlay() {
+  const f = frames();
+  if (!f) return;
+  if (!state.playing && state.playhead >= f.length - 1) {
+    state.playhead = 0;
+    state.lastFrame = 0;
+  }
+  state.playing = !state.playing;
+  updateTransport();
+}
+
+function step() {
+  const f = frames();
+  if (!f) return;
+  state.playing = false;
+  const next = Math.min(Math.floor(state.playhead) + 1, f.length - 1);
+  state.playhead = next;
+  if (next > state.lastFrame) {
+    scene.fireEvents(f[next], f[next - 1]);
+    frameSound(f[next], f[next - 1]);
+    state.lastFrame = next;
+  }
+  updateTransport();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]")) return;
+  const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
+  if (e.altKey && /^[0-9]$/.test(e.key) && state.screen === "game") {
+    e.preventDefault();
+    const n = Number(e.key);
+    selectTab(n === 0 ? "common" : n - 1);
+    return;
+  }
+  if (e.key === "F1") {
+    e.preventDefault();
+    $("manual").showModal();
+  } else if (state.screen === "title" && e.key === "Enter") {
+    $("btn-play").click();
+  } else if (state.screen === "game" && !typing) {
+    if (e.key === " ") {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === "ArrowRight") {
+      step();
+    }
+  }
+});
+
+// dica de coordenadas ao passar o mouse
+const viewport = $("viewport");
+viewport.addEventListener("mousemove", (e) => {
+  if (!state.level) return;
+  const tile = scene.tileAt(e.clientX, e.clientY);
+  scene.hover = tile;
+  const tip = $("tooltip");
+  if (!tile) {
+    tip.hidden = true;
+    return;
+  }
+  const ch = state.level.tiles[tile.y][tile.x];
+  const shelf = state.level.shelves.find((s) => s.x === tile.x && s.y === tile.y);
+  const robot = scene.robotAt(tile.x, tile.y, state.playhead);
+  let what = { "#": "Parede", ".": "Piso", D: "Doca de entrega", S: "Estante" }[ch];
+  if (shelf) {
+    what = `Estante · ${icon(shelf.item)} <b style="color:${itemPalette(shelf.item).css}">${escapeHtml(shelf.item)}</b>`;
+    const frames = state.result?.frames;
+    const stock = frames?.[Math.min(Math.floor(state.playhead), frames.length - 1)]?.stock;
+    if (stock) what += ` · estoque ${stock[state.level.shelves.indexOf(shelf)]}`;
+  }
+  tip.innerHTML = `<code><span class="ax">x=${tile.x}</span> <span class="ay">y=${tile.y}</span></code><span>${what}</span>${robot >= 0 ? `<span style="color:${robotColor(robot)}">Robô ${robot} · clique para editar</span>` : ""}`;
+  viewport.style.cursor = robot >= 0 ? "pointer" : "";
+  const box = $("stage").getBoundingClientRect();
+  tip.style.left = `${e.clientX - box.left + 16}px`;
+  tip.style.top = `${e.clientY - box.top + 16}px`;
+  tip.hidden = false;
+});
+// clicar num robô abre a aba dele
+viewport.addEventListener("click", (e) => {
+  if (!state.level) return;
+  const tile = scene.tileAt(e.clientX, e.clientY);
+  const robot = tile ? scene.robotAt(tile.x, tile.y, state.playhead) : -1;
+  if (robot >= 0 && editors.robots[robot]) {
+    sfx.click();
+    selectTab(robot);
+  }
+});
+viewport.addEventListener("mouseleave", () => {
+  scene.hover = null;
+  $("tooltip").hidden = true;
+});
+
+window.addEventListener("resize", () => {
+  scene.resize();
+  titleScene.resize();
+});
+window.addEventListener("hashchange", route);
+
+// ================================================================ início
+
+function init() {
+  updateSoundButton(isMuted());
+  setContrast(localStorage.getItem("armazem:contrast") === "1");
+  route();
+  requestAnimationFrame(loop);
+}
+
+init();

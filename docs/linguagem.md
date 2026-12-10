@@ -1,0 +1,139 @@
+# Linguagem dos robôs
+
+Linguagem pequena, com blocos fechados por `end` (estilo Lua). Quebras de linha não importam.
+Comentários começam com `//`.
+
+## Valores
+
+| Tipo | Exemplo |
+|---|---|
+| número (inteiro) | `42`, `-3` |
+| texto | `"parafuso"` |
+| booleano | `true`, `false` |
+| vazio | `nil` |
+
+`nil` e `false` são falsos; todo o resto é verdadeiro.
+
+## Variáveis
+
+```
+let total = 0        // declara
+total = total + 1    // atualiza (precisa ter sido declarada)
+```
+
+`let` no nível principal cria uma variável global. Dentro de `fn`, cria uma variável local da função.
+
+## Operadores
+
+| Precedência | Operadores |
+|---|---|
+| maior | `-x` (negativo) |
+| | `*` `/` (divisão inteira) `%` |
+| | `+` `-` (`+` com texto concatena) |
+| | `==` `!=` `<` `<=` `>` `>=` |
+| | `not` |
+| | `and` |
+| menor | `or` |
+
+`and` e `or` são de curto-circuito e devolvem um dos operandos (`nil or 7` → `7`).
+
+## Controle
+
+```
+if cond then
+  ...
+elif outra then
+  ...
+else
+  ...
+end
+
+while cond do
+  if pronto then break end
+end
+```
+
+## Funções
+
+```
+fn distancia(a, b)
+  if a > b then return a - b end
+  return b - a
+end
+```
+
+Funções ficam no nível principal e podem ser chamadas antes de declaradas. Recursão é permitida,
+com limite de profundidade.
+
+## Funções do robô
+
+**Ações**: gastam 1 tick.
+
+| Função | Efeito | Retorna |
+|---|---|---|
+| `move(dir)` | anda 1 casa (`north`, `south`, `east`, `west`) | `true` se andou |
+| `pick()` | pega o item da prateleira onde está | `true` se pegou |
+| `drop()` | entrega, na doca, todo item carregado que tem pedido pendente (o mais antigo de cada item; pedido reservado com `claim` só por quem reservou). Numa estante do mesmo item, devolve 1 unidade | `true` se entregou/devolveu |
+| `wait()` | não faz nada | `true` |
+
+**Sensores**: instantâneos, não gastam tick.
+
+| Função | Retorna |
+|---|---|
+| `x()`, `y()` | posição do robô (y cresce para o sul) |
+| `holding()` | item na mão ou `nil` |
+| `order_count()` | pedidos que já chegaram e esperam entrega |
+| `order(i)` | item do i-ésimo pedido esperando entrega (0 = mais antigo) ou `nil` |
+| `shelf_x(item)`, `shelf_y(item)` | posição da prateleira do item ou `nil` |
+| `dock_x()`, `dock_y()` | posição da doca mais próxima |
+| `can_move(dir)` | `true` se a casa vizinha está livre (sem parede e sem robô) |
+| `robot_id()`, `robot_count()` | id deste robô (começa em 0) e total de robôs |
+| `tick()` | tick atual |
+| `print(v)` | escreve no console |
+
+**Módulos**: sensores comprados na árvore de melhorias. Sem o módulo, o código não compila e a
+mensagem de erro diz qual módulo comprar.
+
+| Função | Módulo | Retorna |
+|---|---|---|
+| `order_deadline(i)`, `order_value(i)` | Scanner de pedidos | prazo (tick) e valor do pedido i |
+| `path_dir(x, y)` | Navegação GPS | direção do primeiro passo do menor caminho até (x, y), ignorando robôs; `nil` se já chegou ou não há caminho |
+| `robot_x(i)`, `robot_y(i)` | Radar de frota | posição do robô i ou `nil` |
+| `stock(x, y)` | Mapa de estoque | unidades na estante em (x, y) ou `nil` |
+| `nearest_x(item)`, `nearest_y(item)` | Mapa de estoque | estante do item mais perto a pé, preferindo as que têm estoque |
+| `claim(i)` | Central de despacho | reserva o pedido i; `false` se ele já tinha dono |
+| `claimed(i)` | Central de despacho | o pedido i já está reservado? |
+| `cargo_count()`, `cargo(i)` | Caçamba dupla | quantos itens o robô carrega / o item i da caçamba |
+
+**Estoque (turnos livres)**: cada estante começa com 4 unidades (8 com Estoque reforçado) e recebe 1 a
+cada 6 ticks (3 com Reposição rápida). `pick()` numa estante vazia falha. Os galpões maiores têm
+várias estantes do mesmo produto; `shelf_x/shelf_y` continuam apontando a primeira (linha a linha).
+
+**Caçamba**: com Caçamba dupla/tripla, `pick()` empilha até 2/3 itens; `holding()` devolve o primeiro.
+
+## Liberação gradual
+
+Nada disso está disponível de uma vez. Cada palavra e função é ensinada por um contrato da trilha
+(1: `move`, `east` · 2: `pick` · 3: `drop` · 4: `west` · 5: `north`, `south` · 6: `while`, `do`,
+`end`, `true` · 7: `if`, `then`, `else`, `order` · 8: `order_count`, `wait` · 9: `let`, `elif`,
+`print` · 10: `x`, `y`, `shelf_x/y`, `dock_x/y` · 11: `fn`, `return` · 12: `can_move`, `not`,
+`and`, `or`, `holding`, `break`, `false`, `nil`, `tick` · 13: `robot_id`, `robot_count` ·
+14: nenhum comando novo, só a técnica de prioridade e desvio entre robôs).
+O manual do jogo mostra só o que já foi ensinado.
+
+## Regras da simulação
+
+1. Todos os robôs rodam o **mesmo código**. Use `robot_id()` para dividir o trabalho.
+2. A cada tick, cada robô executa até chamar uma ação. Os sensores enxergam o estado do começo do tick.
+3. As ações são resolvidas em ordem de id. Um robô não entra numa casa ocupada por outro robô.
+4. Um robô que executa mais de 10.000 operações sem agir gera erro (loop infinito).
+5. Os pedidos chegam ao longo do turno. Entregar no prazo paga o valor cheio; atrasado, metade.
+6. O turno termina quando o tempo acaba, quando todos os pedidos são entregues ou quando todos os
+   robôs encerram o programa. Use um loop com `wait()` para esperar novos pedidos.
+7. Uma pane (erro de execução) encerra o turno, mas o que já foi entregue é pago.
+
+## Economia
+
+- **faturamento**: soma dos pagamentos do turno, creditada no saldo
+- **árvore de melhorias**: frota, galpão, linhas de produto, operação e módulos; cada nó tem custo e requisitos
+- **tamanho** e **operações** do código continuam aparecendo no resultado, como informação

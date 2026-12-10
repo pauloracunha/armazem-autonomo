@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Armazém Autônomo</title>
+  <meta name="description" content="Jogo de programação: escreva o código dos robôs de um armazém e entregue os pedidos.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Pixelify+Sans:wght@400;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+
+<header class="topbar">
+  <button class="logo" id="go-title" aria-label="Tela inicial">
+    <span class="hazard" aria-hidden="true"></span>
+    <span class="logo-text">ARMAZÉM<br>AUTÔNOMO</span>
+  </button>
+  <div class="top-center" id="top-level" hidden>
+    <span class="chip"><span id="top-kind">TURNO</span> <b id="top-shift">01</b></span>
+    <span class="top-title" id="top-title">Galpão</span>
+    <div class="mode-switch" id="mode-switch" role="group" aria-label="Modo de jogo">
+      <button class="pbtn small" data-mode="CONTRACT" title="Trilha de contratos: aprenda um comando novo por vez">📋 Contratos</button>
+      <button class="pbtn small" data-mode="FREE">🏭 Turno livre</button>
+    </div>
+  </div>
+  <nav class="top-actions">
+    <span class="money" title="Saldo da empresa" id="money-box" hidden>$ <b id="money">0</b></span>
+    <button class="pbtn" id="btn-shop" hidden>▲ Melhorias <span class="badge" id="shop-badge" hidden></span></button>
+    <button class="pbtn" id="btn-shift" hidden>▶ Turno</button>
+    <button class="pbtn" id="btn-manual">? Manual</button>
+    <button class="pbtn icon" id="btn-contrast" aria-label="Alto contraste" aria-pressed="false">◐</button>
+    <button class="pbtn icon" id="btn-sound" aria-label="Som">♪</button>
+  </nav>
+</header>
+
+<!-- ============ TELA INICIAL ============ -->
+<section class="screen title-screen" id="screen-title">
+  <div class="title-art"><canvas id="title-canvas"></canvas></div>
+  <div class="title-card">
+    <p class="kicker">um jogo de programação</p>
+    <h1 class="title-logo">ARMAZÉM<br><span>AUTÔNOMO</span></h1>
+    <p class="pitch">Aprenda a programar um comando por vez.<br>Cumpra contratos, ganhe dinheiro e faça o armazém crescer.</p>
+    <button class="pbtn big primary" id="btn-play">▶ JOGAR</button>
+    <p class="press">pressione <kbd>ENTER</kbd></p>
+  </div>
+</section>
+
+<!-- ============ MELHORIAS ============ -->
+<section class="screen shop-screen" id="screen-shop" hidden>
+  <div class="shop-head">
+    <div>
+      <h2>Árvore de melhorias</h2>
+      <p>Cada turno paga pelas entregas: valor cheio no prazo, metade atrasado. Invista para crescer.</p>
+    </div>
+    <div class="shop-cash"><span class="hud-label">SALDO</span><b id="shop-money">$0</b></div>
+    <button class="pbtn big primary" id="btn-go-shift">▶ JOGAR</button>
+  </div>
+  <div class="shop-body">
+    <aside class="plant">
+      <span class="hud-label">TRILHA DE CONTRATOS</span>
+      <ol class="trail" id="trail"></ol>
+      <span class="hud-label">SEU ARMAZÉM</span>
+      <div class="plant-thumb" id="plant-thumb"></div>
+      <dl class="plant-stats" id="plant-stats"></dl>
+      <span class="hud-label">ÚLTIMOS TURNOS</span>
+      <ol class="history" id="history"></ol>
+    </aside>
+    <div class="tree" id="tree"></div>
+  </div>
+</section>
+
+<!-- ============ JOGO ============ -->
+<section class="screen game-screen" id="screen-game" hidden>
+  <aside class="terminal">
+    <div class="term-head">
+      <span class="term-title">▌TERMINAL</span>
+      <span class="term-file" id="term-file">comum.robo</span>
+      <button class="pbtn small" id="btn-reset" title="Voltar esta aba ao código inicial">↺ Restaurar aba</button>
+    </div>
+    <div class="script-tabs" id="script-tabs" role="tablist" aria-label="Scripts"></div>
+    <p class="tab-hint" id="tab-hint"></p>
+    <div class="editor-stack" id="editor-stack"></div>
+    <button class="pbtn primary big run" id="btn-run">▶ EXECUTAR TURNO <kbd>Ctrl+Enter</kbd></button>
+    <div class="console-box">
+      <div class="term-head small"><span class="term-title">▌CONSOLE</span></div>
+      <pre class="console" id="console"><span class="dim">// print() aparece aqui</span></pre>
+    </div>
+  </aside>
+
+  <div class="stage" id="stage">
+    <div class="viewport" id="viewport">
+      <canvas id="game-canvas" aria-label="Armazém"></canvas>
+      <div class="scanlines" aria-hidden="true"></div>
+    </div>
+
+    <div class="hud hud-left">
+      <div class="tick-box">
+        <span class="hud-label">TICK</span>
+        <span class="tick-num"><b id="hud-tick">000</b><small>/<span id="hud-max">000</span></small></span>
+        <div class="tick-bar"><i id="hud-tick-bar"></i></div>
+      </div>
+      <div class="cash-box">
+        <span class="hud-label" id="hud-cash-label">CAIXA DO TURNO</span>
+        <b id="hud-cash">$0</b>
+        <small id="hud-delivered">0 entregues</small>
+      </div>
+      <div class="goal-box" id="hud-goal" hidden>
+        <span class="hud-label">META DO TURNO</span>
+        <p id="hud-goal-text"></p>
+      </div>
+    </div>
+
+    <div class="hud hud-right">
+      <span class="hud-label">PEDIDOS</span>
+      <ol class="tickets" id="hud-orders"></ol>
+    </div>
+
+    <div class="tooltip" id="tooltip" hidden></div>
+
+    <div class="transport">
+      <button class="pbtn icon" id="btn-restart" title="Do início" disabled>⏮</button>
+      <button class="pbtn icon" id="btn-play-pause" title="Play/pausa (Espaço)" disabled>▶</button>
+      <button class="pbtn icon" id="btn-step" title="Próximo tick (→)" disabled>⏭</button>
+      <input type="range" id="scrub" min="0" max="0" value="0" disabled aria-label="Linha do tempo">
+      <button class="pbtn small" id="btn-speed" title="Velocidade">1×</button>
+      <button class="pbtn small" id="btn-heat" title="Mostra no chão onde os robôs bateram ou ficaram bloqueados" aria-pressed="true" disabled>🔥 Colisões</button>
+      <button class="pbtn small" id="btn-skip" hidden>Pular ⏩</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MODAIS ============ -->
+<dialog class="modal" id="modal"><div class="modal-body" id="modal-body"></div></dialog>
+
+<dialog class="modal manual" id="manual">
+  <div class="modal-body">
+    <h2 class="modal-title">Manual do robô</h2>
+    <div class="manual-grid">
+      <section id="manual-words"></section>
+      <section>
+        <h3>Atalhos</h3>
+        <dl class="keys">
+          <dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>executar</dd>
+          <dt><kbd>Espaço</kbd></dt><dd>play / pausa do replay</dd>
+          <dt><kbd>→</kbd></dt><dd>próximo tick</dd>
+          <dt><kbd>Alt</kbd>+<kbd>0</kbd>…<kbd>9</kbd></dt><dd>aba Comum / robô 0, 1…</dd>
+          <dt><kbd>F1</kbd></dt><dd>este manual</dd>
+        </dl>
+        <p class="hint">Passe o mouse sobre o armazém para ver as coordenadas de cada casa. As réguas nas bordas
+          mostram <span class="ax">x</span> (borda esquerda) e <span class="ay">y</span> (borda direita).</p>
+        <p>Cada item tem cor <b>e</b> símbolo próprios (placa no topo da estante). Use <b>◐</b> para o modo alto contraste.</p>
+      </section>
+    </div>
+    <div class="modal-actions"><button class="pbtn primary" data-close>Entendi</button></div>
+  </div>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

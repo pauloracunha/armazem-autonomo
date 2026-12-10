@@ -1,0 +1,108 @@
+package com.armazemautonomo.api;
+
+import com.armazemautonomo.api.GameDtos.CodeRequest;
+import com.armazemautonomo.api.GameDtos.FloorView;
+import com.armazemautonomo.api.GameDtos.GoalView;
+import com.armazemautonomo.api.GameDtos.HistoryEntry;
+import com.armazemautonomo.api.GameDtos.OrderView;
+import com.armazemautonomo.api.GameDtos.PlayerState;
+import com.armazemautonomo.api.GameDtos.ShiftRequest;
+import com.armazemautonomo.api.GameDtos.ShiftResponse;
+import com.armazemautonomo.api.GameDtos.UpgradeView;
+import com.armazemautonomo.api.GameDtos.ContractSummary;
+import com.armazemautonomo.api.GameDtos.ContractView;
+import com.armazemautonomo.api.GameDtos.SyllabusEntry;
+import com.armazemautonomo.economy.Contract;
+import com.armazemautonomo.economy.Curriculum;
+import com.armazemautonomo.economy.UpgradeCatalog;
+import com.armazemautonomo.economy.WarehouseBuilder;
+import com.armazemautonomo.player.Player;
+import com.armazemautonomo.player.PlayerService;
+import com.armazemautonomo.sim.Scenario;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * API do jogo. O jogador é identificado pelo cabeçalho {@value #TOKEN}, devolvido ao criar o jogo.
+ */
+@RestController
+@RequestMapping("/api/players")
+public class GameController {
+
+    static final String TOKEN = "X-Player-Token";
+
+    private final PlayerService service;
+
+    public GameController(PlayerService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public PlayerState create() {
+        return state(service.create());
+    }
+
+    @GetMapping("/me")
+    public PlayerState me(@RequestHeader(TOKEN) UUID token) {
+        return state(service.get(token));
+    }
+
+    @PostMapping("/me/upgrades/{upgradeId}")
+    public PlayerState purchase(@RequestHeader(TOKEN) UUID token, @PathVariable String upgradeId) {
+        service.purchase(token, upgradeId);
+        return state(service.get(token));
+    }
+
+    @PostMapping("/me/shifts")
+    public ShiftResponse runShift(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody ShiftRequest request) {
+        PlayerService.ShiftOutcome outcome = service.runShift(token, request.code(), request.robots(), request.mode());
+        Scenario scenario = outcome.scenario();
+        return new ShiftResponse(outcome.mode(), outcome.number(),
+                outcome.contract() == null ? null : outcome.contract().id(), outcome.completed(),
+                outcome.payout(), outcome.balance(), FloorView.of(scenario.floor()), OrderView.of(scenario),
+                scenario.maxTicks(), outcome.result(), GoalView.of(outcome.goal(), outcome.goalAchieved()));
+    }
+
+    @PutMapping("/me/code")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void saveCode(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody CodeRequest request) {
+        service.saveCode(token, request.code(), request.robots(),
+                request.mode() == null ? PlayerService.Mode.FREE : request.mode());
+    }
+
+    private PlayerState state(Player player) {
+        Scenario next = service.nextScenario(player.getId());
+        Set<String> done = player.getContracts();
+        Contract current = Curriculum.current(done).orElse(null);
+        Set<String> learned = Curriculum.learned(done);
+        return new PlayerState(player.getId(), player.getMoney(), player.getShifts() + 1,
+                service.bestEarnings(player.getId()), service.bestTicks(player.getId()),
+                player.getCode(), player.getRobotScripts(),
+                player.getContractCode(), player.getContractScripts(),
+                PlayerService.starterFor(player),
+                GoalView.of(service.nextGoal(player.getId()), false),
+                current == null ? null : ContractView.of(current),
+                Curriculum.all().stream().map(c -> new ContractSummary(c.id(), c.number(), c.title(), c.unlocks(),
+                        c.reward(), done.contains(c.id()), c == current)).toList(),
+                done.contains(Curriculum.FREE_SHIFTS),
+                done.contains(Curriculum.COMMON_TAB) || (current != null && current.id().equals(Curriculum.COMMON_TAB)),
+                Curriculum.syllabus().stream().map(w -> new SyllabusEntry(w,
+                        Curriculum.teacherOf(w).map(Contract::number).orElse(0), learned.contains(w))).toList(),
+                WarehouseBuilder.stats(player.getUpgrades()), FloorView.of(next.floor()), OrderView.of(next),
+                UpgradeCatalog.all().stream().map(u -> UpgradeView.of(u, player)).toList(),
+                service.history(player.getId()).stream().map(HistoryEntry::of).toList());
+    }
+}

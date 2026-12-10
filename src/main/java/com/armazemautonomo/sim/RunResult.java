@@ -1,0 +1,49 @@
+package com.armazemautonomo.sim;
+
+import java.util.List;
+
+/**
+ * Resultado completo de um turno, incluindo o replay quadro a quadro.
+ *
+ * @param earnings dinheiro ganho no turno (entregas no prazo pagam o valor cheio; atrasadas, metade)
+ */
+public record RunResult(
+        Status status,
+        String message,
+        ScriptError error,
+        int ticks,
+        long operations,
+        int codeSize,
+        int delivered,
+        int onTime,
+        int totalOrders,
+        long earnings,
+        List<Frame> frames,
+        List<LogLine> logs) {
+
+    /** FINISHED: o turno acabou normalmente. RUNTIME_ERROR: um robô travou com erro no script. */
+    public enum Status { FINISHED, RUNTIME_ERROR }
+
+    /** {@code scope}: em qual aba está a linha (script comum ou o do próprio robô). */
+    public record ScriptError(int robot, FleetProgram.Scope scope, int line, String message) { }
+
+    /**
+     * @param stock unidades em cada estante, na ordem da planta (linha a linha); nulo com estoque infinito
+     */
+    public record Frame(int tick, List<RobotSnapshot> robots, List<Integer> deliveredOrders, List<Event> events,
+                        List<Integer> stock) { }
+
+    /** {@code holding}: o primeiro item carregado; {@code cargo}: todos (caçamba com mais de uma vaga). */
+    public record RobotSnapshot(int id, int x, int y, String holding, List<String> cargo) { }
+
+    /** {@code amount}: valor pago na entrega (zero nos demais eventos). */
+    public record Event(int robot, EventType type, String detail, int amount) { }
+
+    /**
+     * EXPRESS: bônus de entrega rápida (logo após o DELIVER). BONUS: turno completo antes do fim (robô -1).
+     * RETURN: item devolvido à estante com drop().
+     */
+    public enum EventType { BUMP, BLOCKED, PICK, PICK_FAILED, DELIVER, DROP_FAILED, EXPRESS, BONUS, RETURN }
+
+    public record LogLine(int tick, int robot, String text) { }
+}

@@ -1,0 +1,242 @@
+package com.armazemautonomo.economy;
+
+import com.armazemautonomo.sim.Floor;
+import com.armazemautonomo.sim.FloorPlanParser;
+import com.armazemautonomo.sim.Scenario;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * Monta o armazém e o turno a partir das melhorias compradas.
+ *
+ * <p>Os pedidos de cada turno vêm de um {@link Random} com semente fixa (jogador + número do turno):
+ * o cliente pode ver a planta antes de rodar, e o servidor recalcula tudo na hora de pagar.
+ */
+public final class WarehouseBuilder {
+
+    /**
+     * Plantas por nível de galpão. 1-4: vaga principal de cada produto; s: estante extra (sempre),
+     * x: estante do corredor (estantes-1), y: porta-paletes (estantes-2). As extras repetem os produtos
+     * à venda, em rodízio. D/E/F: docas 1, 2 e 3; R: vagas de robô.
+     */
+    private static final List<List<String>> PLANS = List.of(
+            List.of(
+                    "########",
+                    "#.1.2..#",
+                    "#......#",
+                    "#......#",
+                    "#DRRRRE#",
+                    "########"),
+            List.of(
+                    "############",
+                    "#.1..2..3..#",
+                    "#..........#",
+                    "#..s####x..#",
+                    "#..........#",
+                    "#..x....s..#",
+                    "#DRRRR....E#",
+                    "############"),
+            List.of(
+                    "################",
+                    "#.1..2...3..4..#",
+                    "#.............F#",
+                    "#..ss..xx..ss..#",
+                    "#..##..##..##..#",
+                    "#...yyy..yyy...#",
+                    "#..xx..ss..xx..#",
+                    "#..##..##..##..#",
+                    "#DRRRR........E#",
+                    "################"));
+
+    /** Itens na ordem das vagas de estante, com o valor base de cada entrega. */
+    private static final List<Product> PRODUCTS = List.of(
+            new Product("caixa", null, 10),
+            new Product("chip", "linha-chip", 18),
+            new Product("tela", "linha-tela", 30),
+            new Product("bateria", "linha-bateria", 50));
+
+    private static final int BASE_TICKS = 120;
+    private static final int LONG_TICKS = 200;
+    private static final int BASE_ORDERS = 8;
+    /** Estoque de cada estante no turno livre e o ritmo de reposição (1 unidade a cada N ticks). */
+    private static final int BASE_STOCK = 4;
+    private static final int BIG_STOCK = 8;
+    private static final int BASE_RESTOCK = 6;
+    private static final int FAST_RESTOCK = 3;
+
+    private record Product(String item, String upgrade, int value) { }
+
+    /**
+     * Números do armazém, exibidos no painel do jogador.
+     *
+     * @param shelves       estantes na planta
+     * @param stockCapacity unidades por estante; {@code restockTicks}: 1 unidade a cada tantos ticks
+     * @param carry         itens que cada robô carrega
+     * @param latePercent   quanto paga uma entrega atrasada; {@code expressPercent}: bônus da expressa
+     */
+    public record Stats(int robots, int docks, int sizeLevel, int width, int height, List<String> items,
+                        int maxTicks, int orders, int deadlineWindow, double valueMultiplier, Set<String> modules,
+                        int shelves, int stockCapacity, int restockTicks, int carry, int latePercent,
+                        int expressPercent) { }
+
+    private WarehouseBuilder() {
+    }
+
+    public static Stats stats(Set<String> owned) {
+        int robots = 1 + count(owned, "robo-2", "robo-3", "robo-4");
+        int sizeLevel = 1 + count(owned, "galpao-2", "galpao-3");
+        List<String> plan = PLANS.get(sizeLevel - 1);
+        int docks = 1 + count(owned, "doca-2", "doca-3");
+        int carry = 1 + count(owned, "garra-2", "garra-3");
+        int racks = count(owned, "estantes-1", "estantes-2");
+        List<String> items = PRODUCTS.stream()
+                .filter(p -> p.upgrade() == null || owned.contains(p.upgrade()))
+                .map(Product::item)
+                .limit(slots(plan))
+                .toList();
+        int maxTicks = owned.contains("turno-longo") ? LONG_TICKS : BASE_TICKS;
+        double demand = owned.contains("demanda-alta") ? 1.3 : 1.0;
+        // a demanda acompanha a capacidade: mais robôs, docas e galpão maior atraem mais clientes
+        double capacity = 1 + 0.3 * (robots - 1) + 0.15 * (docks - 1) + 0.1 * (sizeLevel - 1)
+                + 0.15 * (carry - 1) + 0.05 * racks;
+        int orders = (int) Math.round(BASE_ORDERS * demand * capacity * maxTicks / BASE_TICKS);
+        int width = plan.getFirst().length();
+        int height = plan.size();
+        // galpão maior, caminhos mais longos: o prazo cresce junto
+        int window = 20 + 3 * (width + height);
+        boolean premium = owned.contains("contrato-premium");
+        if (premium) {
+            window = (int) Math.round(window * 0.7);
+        }
+        Set<String> modules = Set.copyOf(owned.stream()
+                .filter(com.armazemautonomo.sim.Simulation.MODULES::containsKey).toList());
+        int shelves = (int) String.join("", plan).chars().filter(c -> isShelf((char) c, owned, items.size())).count();
+        return new Stats(robots, docks, sizeLevel, width, height, items, maxTicks, orders, window,
+                premium ? 1.5 : 1.0, modules, shelves,
+                owned.contains("estoque-2") ? BIG_STOCK : BASE_STOCK,
+                owned.contains("reposicao") ? FAST_RESTOCK : BASE_RESTOCK,
+                carry, owned.contains("cliente-fiel") ? 75 : 50, owned.contains("frete-expresso") ? 100 : 50);
+    }
+
+    /** A vaga {@code c} da planta vira estante com estas melhorias? */
+    private static boolean isShelf(char c, Set<String> owned, int items) {
+        return switch (c) {
+            case '1', '2', '3', '4' -> c - '1' < items;
+            case 's' -> true;
+            case 'x' -> owned.contains("estantes-1");
+            case 'y' -> owned.contains("estantes-2");
+            default -> false;
+        };
+    }
+
+    public static Floor floor(Set<String> owned) {
+        Stats stats = stats(owned);
+        List<String> plan = PLANS.get(stats.sizeLevel() - 1);
+        Map<Character, String> legend = new HashMap<>();
+        List<String> rows = new ArrayList<>();
+        List<String> items = stats.items();
+        for (int i = 0; i < items.size(); i++) {
+            legend.put((char) ('a' + i), items.get(i));
+        }
+        int robotsPlaced = 0;
+        int extraShelves = 0;
+        for (String row : plan) {
+            StringBuilder sb = new StringBuilder();
+            for (char c : row.toCharArray()) {
+                if (c >= '1' && c <= '4' || c == 's' || c == 'x' || c == 'y') {
+                    if (!isShelf(c, owned, items.size())) {
+                        sb.append('.');
+                    } else if (c >= '1' && c <= '4') {
+                        sb.append((char) ('a' + c - '1'));
+                    } else {
+                        // estantes extras repetem os produtos à venda, em rodízio
+                        sb.append((char) ('a' + extraShelves++ % items.size()));
+                    }
+                } else if (c == 'E') {
+                    sb.append(stats.docks() > 1 ? 'D' : '.');
+                } else if (c == 'F') {
+                    sb.append(stats.docks() > 2 ? 'D' : '.');
+                } else if (c == 'R') {
+                    sb.append(robotsPlaced++ < stats.robots() ? 'R' : '.');
+                } else {
+                    sb.append(c);
+                }
+            }
+            rows.add(sb.toString());
+        }
+        return FloorPlanParser.parse("galpao-" + stats.sizeLevel(), rows, legend);
+    }
+
+    /** Chance de um pedido ser urgente: metade do prazo, o dobro do valor. */
+    static final double URGENT_CHANCE = 0.15;
+
+    /**
+     * O turno de número {@code shift} para este jogador. Cada turno é diferente: quantidade de pedidos
+     * (±1), chegadas em rajadas aleatórias e pedidos urgentes.
+     */
+    public static Scenario scenario(Set<String> owned, long playerSeed, int shift) {
+        Stats stats = stats(owned);
+        Random random = new Random(playerSeed * 31 + shift);
+        int spread = (int) (stats.maxTicks() * 0.65);
+        int count = Math.max(1, stats.orders() + random.nextInt(3) - 1);
+        List<Integer> arrivals = new ArrayList<>();
+        arrivals.add(0);
+        for (int i = 1; i < count; i++) {
+            arrivals.add(random.nextInt(spread + 1));
+        }
+        arrivals.sort(null);
+        List<Scenario.Order> orders = new ArrayList<>();
+        for (int arrival : arrivals) {
+            Product product = pick(random, stats.items());
+            int value = (int) Math.round(product.value() * stats.valueMultiplier());
+            int window = stats.deadlineWindow();
+            if (arrival > 0 && random.nextDouble() < URGENT_CHANCE) {
+                value *= 2;
+                window /= 2;
+            }
+            orders.add(new Scenario.Order(product.item(), arrival, arrival + window, value));
+        }
+        var rules = new Scenario.Rules(null, false, true, stats.stockCapacity(), stats.restockTicks(), stats.carry(),
+                stats.latePercent(), stats.expressPercent());
+        return new Scenario(floor(owned), orders, stats.maxTicks(), rules);
+    }
+
+    /** Produtos mais novos (mais caros) aparecem com menos frequência. */
+    private static Product pick(Random random, List<String> items) {
+        int total = 0;
+        for (int i = 0; i < items.size(); i++) {
+            total += items.size() - i + 1;
+        }
+        int roll = random.nextInt(total);
+        for (int i = 0; i < items.size(); i++) {
+            roll -= items.size() - i + 1;
+            if (roll < 0) {
+                return product(items.get(i));
+            }
+        }
+        return product(items.getLast());
+    }
+
+    private static Product product(String item) {
+        return PRODUCTS.stream().filter(p -> p.item().equals(item)).findFirst().orElseThrow();
+    }
+
+    private static int slots(List<String> plan) {
+        return (int) String.join("", plan).chars().filter(c -> c >= '1' && c <= '4').count();
+    }
+
+    private static int count(Set<String> owned, String... ids) {
+        int n = 0;
+        for (String id : ids) {
+            if (owned.contains(id)) {
+                n++;
+            }
+        }
+        return n;
+    }
+}
