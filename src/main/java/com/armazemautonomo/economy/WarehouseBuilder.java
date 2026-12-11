@@ -1,6 +1,7 @@
 package com.armazemautonomo.economy;
 
 import com.armazemautonomo.sim.Floor;
+import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.sim.FloorPlanParser;
 import com.armazemautonomo.sim.Scenario;
 
@@ -144,7 +145,8 @@ public final class WarehouseBuilder {
     public record Stats(int robots, int docks, int sizeLevel, int width, int height, List<String> items,
                         int maxTicks, int orders, int deadlineWindow, double valueMultiplier, Set<String> modules,
                         int shelves, int stockCapacity, int restockTicks, int carry, int latePercent,
-                        int expressPercent, int reputation, double payoutMultiplier, int robotSlots) {
+                        int expressPercent, int reputation, double payoutMultiplier, int robotSlots,
+                        List<String> mutators, int mutatorBonusPercent, double prestige) {
 
         /** Bônus sobre o faturamento do turno, em %, somando Marca forte e o nível do armazém. */
         public int payoutBonusPercent() {
@@ -153,13 +155,20 @@ public final class WarehouseBuilder {
     }
 
     /**
-     * Tudo o que muda o armazém: melhorias únicas compradas, níveis das contínuas e nível do armazém.
+     * Tudo o que muda o armazém: melhorias únicas compradas, níveis das contínuas, nível do armazém e, da
+     * filial, os mutadores ligados e o multiplicador de prestígio.
      */
-    public record Holdings(Set<String> owned, Map<String, Integer> levels, int reputation) {
+    public record Holdings(Set<String> owned, Map<String, Integer> levels, int reputation, Set<Mutator> mutators,
+                           double prestige) {
 
         public Holdings {
             owned = Set.copyOf(owned);
             levels = Map.copyOf(levels);
+            mutators = Set.copyOf(mutators);
+        }
+
+        public Holdings(Set<String> owned, Map<String, Integer> levels, int reputation) {
+            this(owned, levels, reputation, Set.of(), 1.0);
         }
 
         public static Holdings of(Set<String> owned) {
@@ -213,16 +222,26 @@ public final class WarehouseBuilder {
         if (premium) {
             window = (int) Math.round(window * 0.7);
         }
-        Set<String> modules = Set.copyOf(owned.stream()
+        Set<String> modules = new java.util.HashSet<>(owned.stream()
                 .filter(com.armazemautonomo.sim.Simulation.MODULES::containsKey).toList());
+        if (holdings.mutators().contains(Mutator.BREAKDOWN)) {
+            modules.add(com.armazemautonomo.sim.Simulation.MAINTENANCE);
+        }
+        if (holdings.mutators().contains(Mutator.COMPOSITE)) {
+            modules.add(com.armazemautonomo.sim.Simulation.COMPOSITE_ORDERS);
+        }
+        int mutatorBonus = Mutator.bonusOf(holdings.mutators());
+        List<String> mutatorIds = java.util.Arrays.stream(Mutator.values())
+                .filter(holdings.mutators()::contains).map(Mutator::id).toList();
         int shelves = (int) String.join("", plan).chars().filter(c -> isShelf((char) c, owned, items.size())).count();
         return new Stats(robots, docks, sizeLevel, width, height, items, maxTicks, orders, window,
-                premium ? 1.5 : 1.0, modules, shelves,
+                premium ? 1.5 : 1.0, Set.copyOf(modules), shelves,
                 (owned.contains("estoque-2") ? BIG_STOCK : BASE_STOCK) + holdings.level(UpgradeCatalog.STOCK_PLUS),
                 owned.contains("reposicao") ? FAST_RESTOCK : BASE_RESTOCK,
                 carry, owned.contains("cliente-fiel") ? 75 : 50, owned.contains("frete-expresso") ? 100 : 50,
-                holdings.reputation(), (1 + 0.03 * holdings.level(UpgradeCatalog.VALUE_PLUS)) * reputation,
-                robotSlots);
+                holdings.reputation(), (1 + 0.03 * holdings.level(UpgradeCatalog.VALUE_PLUS)) * reputation
+                        * holdings.prestige() * (1 + mutatorBonus / 100.0),
+                robotSlots, mutatorIds, mutatorBonus, holdings.prestige());
     }
 
     /** A vaga {@code c} da planta vira estante com estas melhorias? */
@@ -286,6 +305,8 @@ public final class WarehouseBuilder {
     /** Chance de um pedido ser dourado, e quanto ele vale a mais. */
     static final double GOLDEN_CHANCE = 0.02;
     static final int GOLDEN_MULTIPLIER = 10;
+    /** Com o mutador Pedido composto, chance de um pedido pedir 2 ou 3 unidades. */
+    static final double COMPOSITE_CHANCE = 0.35;
 
     /**
      * O turno de número {@code shift} para este jogador. Cada turno é diferente: quantidade de pedidos
@@ -308,8 +329,10 @@ public final class WarehouseBuilder {
         }
         arrivals.sort(null);
         List<Scenario.Order> orders = new ArrayList<>();
-        // sorteio próprio: os dourados não mudam a sequência dos demais pedidos
+        // sorteios próprios: dourados e compostos não mudam a sequência dos demais pedidos
         Random gold = new Random(playerSeed * 131 + shift * 7L + 3);
+        Random composite = new Random(playerSeed * 173 + shift * 11L + 5);
+        boolean composites = holdings.mutators().contains(Mutator.COMPOSITE);
         for (int arrival : arrivals) {
             Product product = pick(random, stats.items());
             int value = (int) Math.round(product.value() * stats.valueMultiplier());
@@ -322,10 +345,12 @@ public final class WarehouseBuilder {
             if (golden) {
                 value *= GOLDEN_MULTIPLIER;
             }
-            orders.add(new Scenario.Order(product.item(), arrival, arrival + window, value, golden));
+            int quantity = composites && composite.nextDouble() < COMPOSITE_CHANCE ? 2 + composite.nextInt(2) : 1;
+            orders.add(new Scenario.Order(product.item(), arrival, arrival + window, value * quantity, golden,
+                    quantity));
         }
         var rules = new Scenario.Rules(null, false, true, stats.stockCapacity(), stats.restockTicks(), stats.carry(),
-                stats.latePercent(), stats.expressPercent(), true);
+                stats.latePercent(), stats.expressPercent(), true, holdings.mutators(), playerSeed * 31 + shift);
         return new Scenario(floor(holdings), orders, stats.maxTicks(), rules);
     }
 

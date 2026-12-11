@@ -2,6 +2,7 @@ package com.armazemautonomo.sim;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Um turno a simular: planta, pedidos (com chegada, prazo e valor) e duração.
@@ -20,9 +21,12 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
      * @param latePercent    quanto do valor uma entrega atrasada paga
      * @param expressPercent bônus de entrega expressa, em % do valor
      * @param combo          entregas seguidas sem batida pagam um bônus crescente (turno livre)
+     * @param mutators       regras extras da filial (mão única, quebra, …)
+     * @param seed           semente dos sorteios da simulação (quebras e escorregões)
      */
     public record Rules(String startHolding, boolean autoDeliver, boolean earlyBonus, int stockCapacity,
-                        int restockTicks, int carryCapacity, int latePercent, int expressPercent, boolean combo) {
+                        int restockTicks, int carryCapacity, int latePercent, int expressPercent, boolean combo,
+                        Set<Mutator> mutators, long seed) {
         public static final Rules NORMAL = new Rules(null, false, false);
         public static final Rules SHIFT = new Rules(null, false, true);
 
@@ -40,10 +44,21 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
                     expressPercent, false);
         }
 
+        public Rules(String startHolding, boolean autoDeliver, boolean earlyBonus, int stockCapacity,
+                     int restockTicks, int carryCapacity, int latePercent, int expressPercent, boolean combo) {
+            this(startHolding, autoDeliver, earlyBonus, stockCapacity, restockTicks, carryCapacity, latePercent,
+                    expressPercent, combo, Set.of(), 0);
+        }
+
+        public boolean has(Mutator mutator) {
+            return mutators.contains(mutator);
+        }
+
         public Rules {
             if (stockCapacity < 0 || carryCapacity < 1 || (stockCapacity > 0 && restockTicks <= 0)) {
                 throw new IllegalArgumentException("Regras inválidas");
             }
+            mutators = mutators == null || mutators.isEmpty() ? Set.of() : Set.copyOf(java.util.EnumSet.copyOf(mutators));
         }
 
         public boolean limitedStock() {
@@ -72,11 +87,16 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
      * @param deadline último tick para entregar com valor cheio; depois disso paga uma parte (regras)
      * @param value    valor pago pela entrega no prazo
      * @param golden   pedido dourado: raro, já vem com o valor multiplicado
+     * @param quantity unidades do item (pedido composto); só paga quando a última chega
      */
-    public record Order(String item, int arrival, int deadline, int value, boolean golden) {
+    public record Order(String item, int arrival, int deadline, int value, boolean golden, int quantity) {
 
         public Order(String item, int arrival, int deadline, int value) {
             this(item, arrival, deadline, value, false);
+        }
+
+        public Order(String item, int arrival, int deadline, int value, boolean golden) {
+            this(item, arrival, deadline, value, golden, 1);
         }
 
         /** No prazo paga o valor cheio; atrasado, {@code latePercent}% dele. */
@@ -95,7 +115,7 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
             throw new IllegalArgumentException("maxTicks deve ser positivo");
         }
         for (Order o : orders) {
-            if (o.arrival() < 0 || o.deadline() < o.arrival() || o.value() < 0) {
+            if (o.arrival() < 0 || o.deadline() < o.arrival() || o.value() < 0 || o.quantity() < 1) {
                 throw new IllegalArgumentException("Pedido inválido: " + o);
             }
             if (!floor.shelves().containsValue(o.item())) {

@@ -42,10 +42,12 @@ public record RunResult(
     /**
      * EXPRESS: bônus de entrega rápida (logo após o DELIVER). BONUS: turno completo antes do fim (robô -1).
      * RETURN: item devolvido à estante com drop(). COMBO: bônus de entregas seguidas sem batida (detalhe:
-     * o multiplicador, como "1.3"). GOLDEN: o pedido entregue era dourado.
+     * o multiplicador, como "1.3"). GOLDEN: o pedido entregue era dourado. PARTIAL: uma unidade de um pedido
+     * composto (detalhe: quantas faltam). Mutadores: SLIP (escorregou), BREAKDOWN (entrou em pane),
+     * BROKEN (ação recusada em pane), REPAIR (conserto; detalhe: quantos faltam).
      */
     public enum EventType { BUMP, BLOCKED, PICK, PICK_FAILED, DELIVER, DROP_FAILED, EXPRESS, BONUS, RETURN, COMBO,
-        GOLDEN }
+        GOLDEN, PARTIAL, SLIP, BREAKDOWN, BROKEN, REPAIR }
 
     public record LogLine(int tick, int robot, String text) { }
 

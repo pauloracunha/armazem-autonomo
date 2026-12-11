@@ -1,6 +1,7 @@
 package com.armazemautonomo.player;
 
 import com.armazemautonomo.GameProperties;
+import com.armazemautonomo.economy.Branch;
 import com.armazemautonomo.economy.Contract;
 import com.armazemautonomo.economy.Curriculum;
 import com.armazemautonomo.economy.Reputation;
@@ -10,6 +11,7 @@ import com.armazemautonomo.economy.Upgrade;
 import com.armazemautonomo.economy.UpgradeCatalog;
 import com.armazemautonomo.economy.WarehouseBuilder;
 import com.armazemautonomo.sim.FleetProgram;
+import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.sim.RunResult;
 import com.armazemautonomo.sim.Scenario;
 import com.armazemautonomo.sim.Simulation;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -149,6 +152,32 @@ public class PlayerService {
         return player;
     }
 
+    /**
+     * Abre uma filial nova com os mutadores escolhidos. Exige o pavilhão e {@link Branch#REQUIRED_EARNINGS}
+     * faturados na filial atual. Os módulos dos robôs continuam instalados.
+     */
+    @Transactional
+    public Player openBranch(UUID id, List<String> mutatorIds) {
+        Player player = get(id);
+        if (!player.getUpgrades().contains(Branch.REQUIRED_UPGRADE)) {
+            throw new GameRuleException("Para abrir uma filial, primeiro amplie este galpão até o pavilhão.");
+        }
+        if (player.getBranchEarnings() < Branch.REQUIRED_EARNINGS) {
+            throw new GameRuleException("Para abrir uma filial, esta precisa faturar $%d (faltam $%d)."
+                    .formatted(Branch.REQUIRED_EARNINGS, Branch.REQUIRED_EARNINGS - player.getBranchEarnings()));
+        }
+        Set<Mutator> chosen = new java.util.HashSet<>();
+        for (String mutatorId : mutatorIds == null ? List.<String>of() : mutatorIds) {
+            chosen.add(Mutator.find(mutatorId)
+                    .orElseThrow(() -> new GameRuleException("Mutador inexistente: " + mutatorId)));
+        }
+        Set<String> keep = UpgradeCatalog.all().stream()
+                .filter(u -> u.category() == Upgrade.Category.MODULOS).map(Upgrade::id)
+                .collect(Collectors.toSet());
+        player.openBranch(keep, chosen);
+        return player;
+    }
+
     public enum Mode { CONTRACT, FREE }
 
     /**
@@ -232,7 +261,7 @@ public class PlayerService {
         Long best = shifts.bestEarnings(id);
         long xp = Reputation.xpOf(result);
         player.nextShift();
-        player.earn(payout);
+        player.earnShift(payout);
         player.gainXp(xp);
         shifts.save(new ShiftRecord(player, number, result.status().name(), payout, result.delivered(),
                 result.onTime(), result.totalOrders(), result.ticks(), goalAchieved, grade.name(), Instant.now(clock)));

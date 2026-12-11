@@ -500,6 +500,12 @@ button.link:hover, button.link:focus-visible { color: var(--yellow); text-decora
 .grade-B { color: #7fd4ff; }
 .grade-C { color: #9aa0aa; }
 .grade-mini { font: 10px var(--arcade); font-style: normal; }
+.branch-box { display: grid; gap: 6px; margin-bottom: 12px; }
+.branch-box p { margin: 0; font-size: 13px; }
+.branch-note { color: #9aa0aa; }
+.mut { font: 11px var(--arcade); color: #ff8ad8; }
+.mutators { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; text-align: left; }
+.mutators small { display: block; color: #9aa0aa; margin-left: 24px; }
 @keyframes grade-in { from { transform: scale(2.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 #btn-heat.off { opacity: .55; }
 

@@ -341,6 +341,9 @@ const MODULE_DOCS = [
   ["despacho", "claim(i)", "reserva o pedido i para este robô · false se já tinha dono"],
   ["despacho", "claimed(i)", "o pedido i já foi reservado?"],
   ["garra-2", "cargo_count()   cargo(i)", "quantos itens carrega / o item i da caçamba"],
+  ["manutencao", "broken()", "o robô está em pane? (mutador Quebra)"],
+  ["manutencao", "repair()", "ação: conserta um pouco; 3 chamadas tiram o robô da pane"],
+  ["composto", "order_qty(i)", "unidades que ainda faltam no pedido i (mutador Pedido composto)"],
 ];
 
 function renderManual() {
@@ -566,6 +569,7 @@ function renderShop() {
     <dt>Nível</dt><dd>${p.reputation.level} · ${compact(p.reputation.xp - p.reputation.levelStart)}/${compact(p.reputation.nextLevel - p.reputation.levelStart)} XP</dd>
     <dt>Bônus</dt><dd>+${bonusPercent(s)}% no faturamento</dd>
     <dt>Recorde</dt><dd>${money(p.bestEarnings)} num turno</dd>`;
+  renderBranch(p);
   $("trail").innerHTML = p.contracts.map((c) => `
     <li class="${c.done ? "done" : c.current ? "current" : "locked"}">
       <span>${c.done ? "✓" : c.current ? "▶" : "🔒"} ${pad(c.number, 2)}</span>
@@ -588,6 +592,62 @@ function renderShop() {
     col.innerHTML = `<h3><span aria-hidden="true">${CATEGORY_ICONS[category] ?? "•"}</span> ${escapeHtml(label)}</h3>`;
     items.forEach((u, i) => col.append(upgradeCard(u, i)));
     return col;
+  }));
+}
+
+/** Painel da filial: prestígio atual, o que a próxima daria e os mutadores. */
+function renderBranch(p) {
+  const b = p.branch;
+  const pct = Math.min(100, (100 * b.earnings) / b.required);
+  const active = b.mutators.filter((m) => m.active);
+  $("branch-box").innerHTML = `
+    <p class="branch-line">Filial <b>${b.number}</b> · prestígio <b>×${b.multiplier.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</b></p>
+    ${active.length ? `<p class="branch-muts">${active.map((m) => `<span class="mut">${escapeHtml(m.name)} +${m.bonusPercent}%</span>`).join(" ")}</p>` : ""}
+    <div class="rep-track"><i style="width:${pct}%"></i></div>
+    <p class="branch-note">${!b.hasPavilion ? "Amplie até o pavilhão para poder abrir uma filial."
+      : b.canOpen ? `Nova filial agora: prestígio <b>×${b.nextMultiplier.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</b>.`
+      : `Faturado nesta filial: ${money(b.earnings)} de ${money(b.required)}.`}</p>
+    <button class="pbtn ${b.canOpen ? "primary" : ""}" id="btn-branch" ${b.canOpen ? "" : "disabled"}>🏭 Abrir nova filial</button>`;
+  $("btn-branch").onclick = () => branchDialog(b);
+}
+
+function branchDialog(b) {
+  openModal(`
+    <p class="kicker">NOVA FILIAL · Nº ${b.number + 1}</p>
+    <h2 class="modal-title">Abrir nova filial</h2>
+    <p class="brief-text">A filial nova começa do zero: <b>saldo, melhorias e níveis zeram</b>. Continuam o seu código,
+      os contratos, os módulos dos robôs e o nível do armazém. Todo o faturamento vira prestígio:
+      <b>×${b.multiplier.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} → ×${b.nextMultiplier.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</b> em todo turno, para sempre.</p>
+    <p class="brief-text">Mutadores são opcionais: cada um traz um problema novo e paga mais em toda a filial.</p>
+    <ul class="mutators">${b.mutators.map((m) => `
+      <li><label><input type="checkbox" value="${m.id}"> <b>${escapeHtml(m.name)}</b> <span class="mut">+${m.bonusPercent}%</span></label>
+        <small>${escapeHtml(m.description)}</small></li>`).join("")}</ul>
+    <p class="brief-text" id="mut-total">Bônus dos mutadores: +0%</p>
+    <div class="modal-actions">
+      <button class="pbtn" data-action="cancel">Cancelar</button>
+      <button class="pbtn primary" data-action="open">Abrir filial</button>
+    </div>`, {
+    cancel: () => {},
+    open: async () => {
+      const mutators = [...$("modal-body").querySelectorAll(".mutators input:checked")].map((i) => i.value);
+      const { ok, body } = await playerApi("/me/branches", { method: "POST", body: { mutators } });
+      if (!ok) {
+        sfx.error();
+        toast(body.detail ?? "Não foi possível abrir a filial");
+        return;
+      }
+      sfx.win();
+      applyPlayer(body);
+      state.result = null;
+      state.briefed = false;
+      renderShop();
+      toast(`Filial ${body.branch.number} aberta! Prestígio ×${body.branch.multiplier.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}`);
+    },
+  });
+  $("modal-body").querySelectorAll(".mutators input").forEach((input) => input.addEventListener("change", () => {
+    const total = b.mutators.filter((m) => $("modal-body").querySelector(`input[value="${m.id}"]`).checked)
+      .reduce((n, m) => n + m.bonusPercent, 0);
+    $("mut-total").textContent = `Bônus dos mutadores: +${total}%`;
   }));
 }
 
@@ -675,6 +735,7 @@ function briefing() {
       <li><b>⚡ URGENTE</b> metade do prazo, valor em dobro</li>
       <li><b class="combo">COMBO</b> cada entrega seguida sem batida paga <b>+10%</b> a mais, até <b>×2</b>; qualquer batida zera</li>
       <li><b class="golden">★ DOURADO</b> pedido raro que vale <b>10×</b></li>
+      ${p.branch.mutators.filter((m) => m.active).map((m) => `<li><b class="mut">${escapeHtml(m.name.toUpperCase())}</b> ${escapeHtml(m.description)} <b>+${m.bonusPercent}%</b></li>`).join("")}
       <li><b>TURNO COMPLETO</b> tudo entregue antes do fim: <b>+$1</b> a cada 2 ticks que sobrarem</li>
     </ul>
     ${p.nextGoal ? `<p class="goal">🎯 Meta: ${escapeHtml(p.nextGoal.text)} <b>+${money(p.nextGoal.reward)}</b></p>` : ""}
@@ -1036,7 +1097,7 @@ function updateHud(force = false) {
     const late = f && o.value && tick > o.deadline;
     const tip = o.golden ? 'title="Pedido dourado: vale 10 vezes mais"' : o.urgent ? 'title="Urgente: metade do prazo, valor em dobro"' : "";
     return `<li class="${late ? "late" : ""}${o.urgent ? " urgent" : ""}${o.golden ? " golden" : ""}" ${tip}>
-      ${icon(o.item)}<span>${o.golden ? "★" : ""}${o.urgent ? "⚡" : ""}${escapeHtml(o.item)}</span>
+      ${icon(o.item)}<span>${o.golden ? "★" : ""}${o.urgent ? "⚡" : ""}${escapeHtml(o.item)}${o.quantity > 1 ? ` ×${o.quantity}` : ""}</span>
       <small>${o.value ? `${f ? `≤${o.deadline}` : `t${o.arrival}`} · $${o.value}` : f ? "" : `chega t${o.arrival}`}</small></li>`;
   }).join("") + (hidden > 0 ? `<li class="more">+${hidden}</li>` : "")
     + (f && !visible.length ? `<li class="more">fila vazia</li>` : "");

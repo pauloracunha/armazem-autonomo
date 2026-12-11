@@ -216,6 +216,44 @@ class GameControllerTest {
     }
 
     @Test
+    void filialNovaZeraOGalpaoEGuardaOPrestigio() throws Exception {
+        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        for (String id : List.of("galpao-2", "galpao-3", "robo-2", "scanner", "gps")) {
+            player.buy(id, 0);
+        }
+        player.earnShift(40_000);
+        players.save(player);
+        mvc.perform(post("/api/players/me/branches").header("X-Player-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mutators\":[]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("faltam $10000")));
+
+        player = players.findById(UUID.fromString(token)).orElseThrow();
+        player.earnShift(10_000);
+        players.save(player);
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.branch.number").value(1))
+                .andExpect(jsonPath("$.branch.canOpen").value(true))
+                .andExpect(jsonPath("$.branch.multiplier").value(1.0));
+        mvc.perform(post("/api/players/me/branches").header("X-Player-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mutators\":[\"quebra\",\"ruido\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.money").value(0))
+                .andExpect(jsonPath("$.branch.number").value(2))
+                .andExpect(jsonPath("$.branch.earnings").value(0))
+                .andExpect(jsonPath("$.branch.multiplier", greaterThan(1.2)))
+                .andExpect(jsonPath("$.stats.sizeLevel").value(1))
+                .andExpect(jsonPath("$.stats.robots").value(1))
+                .andExpect(jsonPath("$.stats.mutatorBonusPercent").value(35))
+                .andExpect(jsonPath("$.stats.modules", org.hamcrest.Matchers.hasItems("scanner", "gps", "manutencao")))
+                .andExpect(jsonPath("$.branch.mutators[?(@.id == 'quebra')].active").value(true));
+        mvc.perform(post("/api/players/me/branches").header("X-Player-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"mutators\":[]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("pavilhão")));
+    }
+
+    @Test
     void salvaCodigo() throws Exception {
         mvc.perform(put("/api/players/me/code").header("X-Player-Token", token)
                         .contentType(MediaType.APPLICATION_JSON)

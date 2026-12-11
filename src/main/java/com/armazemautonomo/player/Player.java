@@ -12,7 +12,9 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import com.armazemautonomo.economy.Branch;
 import com.armazemautonomo.economy.Reputation;
+import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.economy.WarehouseBuilder;
 
 import java.time.Instant;
@@ -83,6 +85,24 @@ public class Player {
     @Column(nullable = false)
     private long xp;
 
+    /** Número da filial atual (1 = o primeiro galpão). */
+    @Column(nullable = false)
+    private int branch = 1;
+
+    /** Faturamento das filiais já fechadas: define o multiplicador de prestígio. */
+    @Column(name = "banked_earnings", nullable = false)
+    private long bankedEarnings;
+
+    /** Faturamento dos turnos livres da filial atual. */
+    @Column(name = "branch_earnings", nullable = false)
+    private long branchEarnings;
+
+    /** Mutadores ligados na filial atual. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "player_mutators", joinColumns = @JoinColumn(name = "player_id"))
+    @Column(name = "mutator_id", nullable = false, length = 40)
+    private Set<String> mutators = new HashSet<>();
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "player_contracts", joinColumns = @JoinColumn(name = "player_id"))
     @Column(name = "contract_id", nullable = false, length = 20)
@@ -147,9 +167,51 @@ public class Player {
         return Reputation.level(xp);
     }
 
-    /** Melhorias, níveis e reputação: o que monta o armazém. */
+    /** Melhorias, níveis, reputação e a filial: o que monta o armazém. */
     public WarehouseBuilder.Holdings holdings() {
-        return new WarehouseBuilder.Holdings(upgrades, upgradeLevels, reputation());
+        return new WarehouseBuilder.Holdings(upgrades, upgradeLevels, reputation(), activeMutators(), prestige());
+    }
+
+    public Set<Mutator> activeMutators() {
+        return mutators.stream().map(Mutator::find).flatMap(java.util.Optional::stream)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    public double prestige() {
+        return Branch.multiplier(bankedEarnings);
+    }
+
+    /** Faturamento de turno livre: conta para o saldo e para a filial atual. */
+    public void earnShift(long amount) {
+        money += amount;
+        branchEarnings += amount;
+    }
+
+    /**
+     * Abre uma filial nova: o faturamento da atual vai para o prestígio; dinheiro, melhorias (menos as de
+     * {@code keep}) e níveis zeram; código, contratos e XP continuam.
+     */
+    public void openBranch(Set<String> keep, Set<Mutator> chosen) {
+        bankedEarnings += branchEarnings;
+        branchEarnings = 0;
+        branch++;
+        money = 0;
+        upgrades.retainAll(keep);
+        upgradeLevels.clear();
+        mutators.clear();
+        chosen.forEach(m -> mutators.add(m.id()));
+    }
+
+    public int getBranch() {
+        return branch;
+    }
+
+    public long getBankedEarnings() {
+        return bankedEarnings;
+    }
+
+    public long getBranchEarnings() {
+        return branchEarnings;
     }
 
     public int nextShift() {
