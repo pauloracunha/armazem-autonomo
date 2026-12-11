@@ -7,14 +7,20 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import com.armazemautonomo.economy.Reputation;
+import com.armazemautonomo.economy.WarehouseBuilder;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -66,6 +72,17 @@ public class Player {
     @Column(name = "upgrade_id", nullable = false, length = 40)
     private Set<String> upgrades = new HashSet<>();
 
+    /** Níveis comprados das melhorias contínuas (repetíveis). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "player_upgrade_levels", joinColumns = @JoinColumn(name = "player_id"))
+    @MapKeyColumn(name = "upgrade_id", length = 40)
+    @Column(name = "level", nullable = false)
+    private Map<String, Integer> upgradeLevels = new HashMap<>();
+
+    /** Experiência acumulada nas entregas: define o nível do armazém. */
+    @Column(nullable = false)
+    private long xp;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "player_contracts", joinColumns = @JoinColumn(name = "player_id"))
     @Column(name = "contract_id", nullable = false, length = 20)
@@ -98,6 +115,41 @@ public class Player {
         }
         money -= cost;
         upgrades.add(upgradeId);
+    }
+
+    /** Compra mais um nível de uma melhoria contínua. */
+    public void buyLevel(String upgradeId, long cost) {
+        if (cost > money) {
+            throw new IllegalStateException("Saldo insuficiente");
+        }
+        money -= cost;
+        upgradeLevels.merge(upgradeId, 1, Integer::sum);
+    }
+
+    public Map<String, Integer> getUpgradeLevels() {
+        return Map.copyOf(upgradeLevels);
+    }
+
+    public int level(String upgradeId) {
+        return upgradeLevels.getOrDefault(upgradeId, 0);
+    }
+
+    public long getXp() {
+        return xp;
+    }
+
+    public void gainXp(long amount) {
+        xp += amount;
+    }
+
+    /** Nível do armazém. */
+    public int reputation() {
+        return Reputation.level(xp);
+    }
+
+    /** Melhorias, níveis e reputação: o que monta o armazém. */
+    public WarehouseBuilder.Holdings holdings() {
+        return new WarehouseBuilder.Holdings(upgrades, upgradeLevels, reputation());
     }
 
     public int nextShift() {

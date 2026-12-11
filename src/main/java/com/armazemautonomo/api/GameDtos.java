@@ -1,6 +1,7 @@
 package com.armazemautonomo.api;
 
 import com.armazemautonomo.economy.Contract;
+import com.armazemautonomo.economy.Reputation;
 import com.armazemautonomo.economy.Upgrade;
 import com.armazemautonomo.economy.UpgradeCatalog;
 import com.armazemautonomo.economy.ShiftGoal;
@@ -58,18 +59,42 @@ public final class GameDtos {
 
     public record Requirement(String id, String name, boolean owned) { }
 
+    /**
+     * @param cost       preço da próxima compra (nas contínuas, do próximo nível)
+     * @param repeatable melhoria contínua: nunca fica "instalada", só sobe de nível
+     * @param level      níveis comprados (contínuas)
+     */
     public record UpgradeView(String id, String category, String categoryLabel, String name, String description,
                               long cost, List<Requirement> requires, boolean owned, boolean available,
-                              boolean affordable) {
+                              boolean affordable, boolean repeatable, int level) {
 
         static UpgradeView of(Upgrade upgrade, Player player) {
             Set<String> done = player.achievements();
             List<Requirement> requires = upgrade.requires().stream()
                     .map(id -> new Requirement(id, UpgradeCatalog.requirementName(id), done.contains(id)))
                     .toList();
+            int level = player.level(upgrade.id());
+            long cost = upgrade.costAt(level);
             return new UpgradeView(upgrade.id(), upgrade.category().name(), upgrade.category().label(),
-                    upgrade.name(), upgrade.description(), upgrade.cost(), requires, player.getUpgrades().contains(upgrade.id()),
-                    UpgradeCatalog.requirementsMet(upgrade, done), player.getMoney() >= upgrade.cost());
+                    upgrade.name(), upgrade.description(), cost, requires,
+                    !upgrade.repeatable() && player.getUpgrades().contains(upgrade.id()),
+                    UpgradeCatalog.requirementsMet(upgrade, done), player.getMoney() >= cost,
+                    upgrade.repeatable(), level);
+        }
+    }
+
+    /**
+     * Nível do armazém e a barra de experiência.
+     *
+     * @param levelStart XP total em que o nível atual começou; {@code nextLevel}: XP total do próximo
+     */
+    public record ReputationView(int level, long xp, long levelStart, long nextLevel, int bonusPercent) {
+
+        static ReputationView of(Player player) {
+            int level = player.reputation();
+            return new ReputationView(level, player.getXp(), Reputation.threshold(level),
+                    Reputation.threshold(level + 1),
+                    (int) Math.round((Reputation.multiplier(level) - 1) * 100));
         }
     }
 
@@ -121,7 +146,8 @@ public final class GameDtos {
                               ContractView contract, List<ContractSummary> contracts, boolean freeShifts,
                               boolean commonTab, List<SyllabusEntry> syllabus,
                               WarehouseBuilder.Stats stats, FloorView floor, List<OrderView> nextOrders,
-                              List<UpgradeView> upgrades, List<HistoryEntry> history) { }
+                              List<UpgradeView> upgrades, List<HistoryEntry> history,
+                              ReputationView reputation) { }
 
     /**
      * @param code   script comum (roda primeiro em todos os robôs)
@@ -148,7 +174,12 @@ public final class GameDtos {
      * @param earnings dinheiro creditado: recompensa do contrato cumprido ou faturamento do turno livre
      * @param contract id do contrato jogado (nulo no turno livre)
      */
+    /**
+     * @param bonus   parte de {@code earnings} que veio de Marca forte e do nível do armazém
+     * @param xp      experiência ganha; {@code levelBefore}/{@code level}: nível do armazém antes e depois
+     */
     public record ShiftResponse(PlayerService.Mode mode, int number, String contract, boolean completed,
                                 long earnings, long balance, FloorView floor, List<OrderView> orders,
-                                int maxTicks, RunResult result, GoalView goal) { }
+                                int maxTicks, RunResult result, GoalView goal, long bonus, long xp,
+                                int levelBefore, int level) { }
 }

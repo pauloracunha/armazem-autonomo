@@ -83,12 +83,43 @@ public final class WarehouseBuilder {
     public record Stats(int robots, int docks, int sizeLevel, int width, int height, List<String> items,
                         int maxTicks, int orders, int deadlineWindow, double valueMultiplier, Set<String> modules,
                         int shelves, int stockCapacity, int restockTicks, int carry, int latePercent,
-                        int expressPercent) { }
+                        int expressPercent, int reputation, double payoutMultiplier) {
+
+        /** Bônus sobre o faturamento do turno, em %, somando Marca forte e o nível do armazém. */
+        public int payoutBonusPercent() {
+            return (int) Math.round((payoutMultiplier - 1) * 100);
+        }
+    }
+
+    /**
+     * Tudo o que muda o armazém: melhorias únicas compradas, níveis das contínuas e nível do armazém.
+     */
+    public record Holdings(Set<String> owned, Map<String, Integer> levels, int reputation) {
+
+        public Holdings {
+            owned = Set.copyOf(owned);
+            levels = Map.copyOf(levels);
+        }
+
+        public static Holdings of(Set<String> owned) {
+            return new Holdings(owned, Map.of(), 1);
+        }
+
+        public int level(String upgradeId) {
+            return levels.getOrDefault(upgradeId, 0);
+        }
+    }
 
     private WarehouseBuilder() {
     }
 
     public static Stats stats(Set<String> owned) {
+        return stats(Holdings.of(owned));
+    }
+
+    public static Stats stats(Holdings holdings) {
+        Set<String> owned = holdings.owned();
+        double reputation = Reputation.multiplier(holdings.reputation());
         int robots = 1 + count(owned, "robo-2", "robo-3", "robo-4");
         int sizeLevel = 1 + count(owned, "galpao-2", "galpao-3");
         List<String> plan = PLANS.get(sizeLevel - 1);
@@ -101,7 +132,8 @@ public final class WarehouseBuilder {
                 .limit(slots(plan))
                 .toList();
         int maxTicks = owned.contains("turno-longo") ? LONG_TICKS : BASE_TICKS;
-        double demand = owned.contains("demanda-alta") ? 1.3 : 1.0;
+        double demand = (owned.contains("demanda-alta") ? 1.3 : 1.0)
+                * (1 + 0.02 * holdings.level(UpgradeCatalog.DEMAND_PLUS)) * reputation;
         // a demanda acompanha a capacidade: mais robôs, docas e galpão maior atraem mais clientes
         double capacity = 1 + 0.3 * (robots - 1) + 0.15 * (docks - 1) + 0.1 * (sizeLevel - 1)
                 + 0.15 * (carry - 1) + 0.05 * racks;
@@ -109,7 +141,8 @@ public final class WarehouseBuilder {
         int width = plan.getFirst().length();
         int height = plan.size();
         // galpão maior, caminhos mais longos: o prazo cresce junto
-        int window = 20 + 3 * (width + height);
+        int window = (int) Math.round((20 + 3 * (width + height))
+                * (1 + 0.02 * holdings.level(UpgradeCatalog.DEADLINE_PLUS)));
         boolean premium = owned.contains("contrato-premium");
         if (premium) {
             window = (int) Math.round(window * 0.7);
@@ -119,9 +152,10 @@ public final class WarehouseBuilder {
         int shelves = (int) String.join("", plan).chars().filter(c -> isShelf((char) c, owned, items.size())).count();
         return new Stats(robots, docks, sizeLevel, width, height, items, maxTicks, orders, window,
                 premium ? 1.5 : 1.0, modules, shelves,
-                owned.contains("estoque-2") ? BIG_STOCK : BASE_STOCK,
+                (owned.contains("estoque-2") ? BIG_STOCK : BASE_STOCK) + holdings.level(UpgradeCatalog.STOCK_PLUS),
                 owned.contains("reposicao") ? FAST_RESTOCK : BASE_RESTOCK,
-                carry, owned.contains("cliente-fiel") ? 75 : 50, owned.contains("frete-expresso") ? 100 : 50);
+                carry, owned.contains("cliente-fiel") ? 75 : 50, owned.contains("frete-expresso") ? 100 : 50,
+                holdings.reputation(), (1 + 0.03 * holdings.level(UpgradeCatalog.VALUE_PLUS)) * reputation);
     }
 
     /** A vaga {@code c} da planta vira estante com estas melhorias? */
@@ -181,7 +215,12 @@ public final class WarehouseBuilder {
      * (±1), chegadas em rajadas aleatórias e pedidos urgentes.
      */
     public static Scenario scenario(Set<String> owned, long playerSeed, int shift) {
-        Stats stats = stats(owned);
+        return scenario(Holdings.of(owned), playerSeed, shift);
+    }
+
+    public static Scenario scenario(Holdings holdings, long playerSeed, int shift) {
+        Set<String> owned = holdings.owned();
+        Stats stats = stats(holdings);
         Random random = new Random(playerSeed * 31 + shift);
         int spread = (int) (stats.maxTicks() * 0.65);
         int count = Math.max(1, stats.orders() + random.nextInt(3) - 1);

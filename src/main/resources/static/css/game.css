@@ -195,6 +195,12 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: bloc
 @keyframes bought { 0%, 100% { transform: none; } 30% { transform: scale(1.05); background: #2f6b4d; } }
 
 .money { font: 18px var(--arcade); color: var(--green); margin-right: 8px; text-shadow: 2px 2px 0 #000; }
+.rep { display: inline-flex; flex-direction: column; gap: 3px; margin-right: 8px; min-width: 72px; }
+.rep-level { font: 11px var(--arcade); color: var(--yellow); text-shadow: 2px 2px 0 #000; }
+.rep-track { display: block; height: 6px; background: #000; border: 1px solid var(--yellow); }
+.rep-track i { display: block; height: 100%; width: 0; background: var(--yellow); transition: width .6s steps(12); }
+.node h4 .lvl { font: 11px var(--arcade); color: var(--yellow); margin-left: 4px; }
+.xp-gain { text-align: center; font: 13px var(--arcade); color: var(--yellow); margin: 10px 0 0; }
 .badge { display: inline-block; min-width: 18px; padding: 0 4px; margin-left: 4px; background: var(--red); color: #fff; font: 11px var(--arcade); text-align: center; }
 .toast {
   position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 50;
