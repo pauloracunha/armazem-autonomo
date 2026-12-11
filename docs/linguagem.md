@@ -136,4 +136,7 @@ O manual do jogo mostra só o que já foi ensinado.
 
 - **faturamento**: soma dos pagamentos do turno, creditada no saldo
 - **árvore de melhorias**: frota, galpão, linhas de produto, operação e módulos; cada nó tem custo e requisitos
+- **melhorias contínuas**: compráveis para sempre; o nível n custa base × 1,15ⁿ
+- **nível do armazém**: XP de 1 por entrega, +1 no prazo, +1 expressa; do nível L para o L+1 são 100 × L^1,5 XP;
+  cada nível acima do 1 dá +2% de pedidos e de faturamento
 - **tamanho** e **operações** do código continuam aparecendo no resultado, como informação

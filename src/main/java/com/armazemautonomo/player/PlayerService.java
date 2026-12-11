@@ -3,6 +3,7 @@ package com.armazemautonomo.player;
 import com.armazemautonomo.GameProperties;
 import com.armazemautonomo.economy.Contract;
 import com.armazemautonomo.economy.Curriculum;
+import com.armazemautonomo.economy.Reputation;
 import com.armazemautonomo.economy.ShiftGoal;
 import com.armazemautonomo.economy.Upgrade;
 import com.armazemautonomo.economy.UpgradeCatalog;
@@ -103,7 +104,7 @@ public class PlayerService {
     public ShiftGoal nextGoal(UUID id) {
         Player player = get(id);
         int number = player.getShifts() + 1;
-        return ShiftGoal.forShift(WarehouseBuilder.scenario(player.getUpgrades(), player.seed(), number),
+        return ShiftGoal.forShift(WarehouseBuilder.scenario(player.holdings(), player.seed(), number),
                 player.seed(), number);
     }
 
@@ -111,7 +112,7 @@ public class PlayerService {
     @Transactional(readOnly = true)
     public Scenario nextScenario(UUID id) {
         Player player = get(id);
-        return WarehouseBuilder.scenario(player.getUpgrades(), player.seed(), player.getShifts() + 1);
+        return WarehouseBuilder.scenario(player.holdings(), player.seed(), player.getShifts() + 1);
     }
 
     @Transactional
@@ -119,7 +120,7 @@ public class PlayerService {
         Player player = get(id);
         Upgrade upgrade = UpgradeCatalog.find(upgradeId)
                 .orElseThrow(() -> new PurchaseException("Melhoria inexistente: " + upgradeId));
-        if (player.getUpgrades().contains(upgradeId)) {
+        if (!upgrade.repeatable() && player.getUpgrades().contains(upgradeId)) {
             throw new PurchaseException("Você já tem " + upgrade.name() + ".");
         }
         if (!UpgradeCatalog.requirementsMet(upgrade, player.achievements())) {
@@ -129,10 +130,15 @@ public class PlayerService {
                     .collect(Collectors.joining(", "));
             throw new PurchaseException("Requer antes: " + missing + ".");
         }
-        if (player.getMoney() < upgrade.cost()) {
-            throw new PurchaseException("Saldo insuficiente: faltam $%d.".formatted(upgrade.cost() - player.getMoney()));
+        long cost = upgrade.costAt(player.level(upgradeId));
+        if (player.getMoney() < cost) {
+            throw new PurchaseException("Saldo insuficiente: faltam $%d.".formatted(cost - player.getMoney()));
         }
-        player.buy(upgradeId, upgrade.cost());
+        if (upgrade.repeatable()) {
+            player.buyLevel(upgradeId, cost);
+        } else {
+            player.buy(upgradeId, cost);
+        }
         return player;
     }
 
@@ -145,10 +151,12 @@ public class PlayerService {
      * @param completed o contrato foi cumprido agora
      * @param payout    dinheiro creditado (recompensa do contrato ou faturamento do turno, meta incluída)
      * @param goal      meta do turno livre (nula no contrato)
+     * @param bonus     parte do payout que veio de Marca forte e do nível do armazém
+     * @param xp        experiência ganha no turno livre; {@code level}: nível do armazém depois dele
      */
     public record ShiftOutcome(Mode mode, int number, Contract contract, boolean completed, long payout,
                                Scenario scenario, RunResult result, long balance, ShiftGoal goal,
-                               boolean goalAchieved) { }
+                               boolean goalAchieved, long bonus, long xp, int levelBefore, int level) { }
 
     /** Modo padrão: o contrato atual enquanto a trilha não acabou. */
     public static Mode defaultMode(Player player) {
@@ -168,7 +176,7 @@ public class PlayerService {
         } else {
             player.setScripts(common, robotScripts);
         }
-        WarehouseBuilder.Stats stats = WarehouseBuilder.stats(player.getUpgrades());
+        WarehouseBuilder.Stats stats = WarehouseBuilder.stats(player.holdings());
 
         Contract contract = null;
         Scenario scenario;
@@ -185,7 +193,7 @@ public class PlayerService {
                         .formatted(unlock.number(), unlock.title()));
             }
             number = player.getShifts() + 1;
-            scenario = WarehouseBuilder.scenario(player.getUpgrades(), player.seed(), number);
+            scenario = WarehouseBuilder.scenario(player.holdings(), player.seed(), number);
         }
 
         var refusal = Curriculum.refusal(player.getContracts());
@@ -203,17 +211,21 @@ public class PlayerService {
                 player.completeContract(contract.id(), contract.reward());
             }
             return new ShiftOutcome(mode, number, contract, completed, completed ? contract.reward() : 0,
-                    scenario, result, player.getMoney(), null, false);
+                    scenario, result, player.getMoney(), null, false, 0, 0, player.reputation(), player.reputation());
         }
         ShiftGoal goal = ShiftGoal.forShift(scenario, player.seed(), number);
         boolean goalAchieved = goal.achieved(result);
-        long payout = result.earnings() + (goalAchieved ? goal.reward() : 0);
+        long bonus = Math.round(result.earnings() * (stats.payoutMultiplier() - 1));
+        long payout = result.earnings() + bonus + (goalAchieved ? goal.reward() : 0);
+        int levelBefore = player.reputation();
+        long xp = Reputation.xpOf(result);
         player.nextShift();
         player.earn(payout);
+        player.gainXp(xp);
         shifts.save(new ShiftRecord(player, number, result.status().name(), payout, result.delivered(),
                 result.onTime(), result.totalOrders(), result.ticks(), goalAchieved, Instant.now(clock)));
         return new ShiftOutcome(mode, number, null, false, payout, scenario, result, player.getMoney(),
-                goal, goalAchieved);
+                goal, goalAchieved, bonus, xp, levelBefore, player.reputation());
     }
 
     @Transactional

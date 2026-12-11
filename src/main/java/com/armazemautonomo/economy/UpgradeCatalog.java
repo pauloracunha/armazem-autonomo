@@ -12,6 +12,12 @@ import java.util.Set;
 /** A árvore de melhorias inteira. Os efeitos de cada nó são aplicados por {@link WarehouseBuilder}. */
 public final class UpgradeCatalog {
 
+    /** Ids das melhorias contínuas, usados por {@link WarehouseBuilder}. */
+    public static final String STOCK_PLUS = "estoque-plus";
+    public static final String VALUE_PLUS = "valor-plus";
+    public static final String DEADLINE_PLUS = "prazo-plus";
+    public static final String DEMAND_PLUS = "demanda-plus";
+
     private static final Map<String, Upgrade> ALL = new LinkedHashMap<>();
 
     static {
@@ -46,6 +52,15 @@ public final class UpgradeCatalog {
         add("gps", Category.MODULOS, "Navegação GPS", "Libera path_dir(x, y): a direção do primeiro passo do menor caminho até (x, y).", 600, "c12");
         add("despacho", Category.MODULOS, "Central de despacho", "Libera claim(i) e claimed(i): um robô reserva o pedido i; pedido reservado só é entregue por quem reservou.", 700, "robo-2");
         add("radar", Category.MODULOS, "Radar de frota", "Libera robot_x(i) e robot_y(i): onde estão os outros robôs.", 800, "robo-2");
+        // contínuas: compráveis para sempre, cada nível 15% mais caro que o anterior
+        repeatable(STOCK_PLUS, "Prateleiras altas", "+1 unidade em cada estante, por nível.", 200, "estoque-2");
+        repeatable(VALUE_PLUS, "Marca forte", "+3% no faturamento de cada turno, por nível.", 250, "cliente-fiel");
+        repeatable(DEADLINE_PLUS, "Logística negociada", "+2% de prazo em todos os pedidos, por nível.", 200, "turno-longo");
+        repeatable(DEMAND_PLUS, "Marketing", "+2% de pedidos por turno, por nível.", 350, "demanda-alta");
+    }
+
+    private static void repeatable(String id, String name, String description, long cost, String... requires) {
+        ALL.put(id, new Upgrade(id, Category.CONTINUAS, name, description, cost, List.of(requires), true));
     }
 
     private UpgradeCatalog() {

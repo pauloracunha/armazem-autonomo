@@ -1,6 +1,8 @@
 package com.armazemautonomo.api;
 
 import com.armazemautonomo.economy.CurriculumTest;
+import com.armazemautonomo.player.Player;
+import com.armazemautonomo.player.PlayerRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThan;
@@ -44,6 +47,9 @@ class GameControllerTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    PlayerRepository players;
 
     String token;
 
@@ -139,8 +145,15 @@ class GameControllerTest {
                     .andExpect(jsonPath("$.number").value(i))
                     .andExpect(jsonPath("$.earnings", greaterThan(0)))
                     .andExpect(jsonPath("$.goal.text").isString())
-                    .andExpect(jsonPath("$.goal.reward", greaterThan(0)));
+                    .andExpect(jsonPath("$.goal.reward", greaterThan(0)))
+                    .andExpect(jsonPath("$.xp", greaterThan(0)))
+                    .andExpect(jsonPath("$.bonus").value(0))
+                    .andExpect(jsonPath("$.level").value(1));
         }
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.reputation.level").value(1))
+                .andExpect(jsonPath("$.reputation.xp", greaterThan(0)))
+                .andExpect(jsonPath("$.reputation.nextLevel").value(100));
 
         mvc.perform(post("/api/players/me/upgrades/robo-2").header("X-Player-Token", token))
                 .andExpect(status().isConflict())
@@ -149,6 +162,32 @@ class GameControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stats.maxTicks").value(200))
                 .andExpect(jsonPath("$.history.length()").value(2));
+    }
+
+    @Test
+    void melhoriaContinuaSobeDeNivelEFicaMaisCara() throws Exception {
+        UUID id = UUID.fromString(token);
+        Player player = players.findById(id).orElseThrow();
+        player.earn(1000);
+        player.buy("turno-longo", 0);
+        players.save(player);
+
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.upgrades[?(@.id == 'prazo-plus')].cost").value(200))
+                .andExpect(jsonPath("$.upgrades[?(@.id == 'prazo-plus')].repeatable").value(true));
+        mvc.perform(post("/api/players/me/upgrades/prazo-plus").header("X-Player-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.money").value(800))
+                .andExpect(jsonPath("$.upgrades[?(@.id == 'prazo-plus')].level").value(1))
+                .andExpect(jsonPath("$.upgrades[?(@.id == 'prazo-plus')].owned").value(false))
+                .andExpect(jsonPath("$.upgrades[?(@.id == 'prazo-plus')].cost").value(230));
+        mvc.perform(post("/api/players/me/upgrades/prazo-plus").header("X-Player-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.money").value(570))
+                .andExpect(jsonPath("$.upgrades[?(@.id == 'prazo-plus')].level").value(2));
+        mvc.perform(post("/api/players/me/upgrades/estoque-plus").header("X-Player-Token", token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("Estoque reforçado")));
     }
 
     @Test

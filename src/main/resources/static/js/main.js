@@ -8,14 +8,25 @@ import { itemPalette, itemIconURL, itemSymbol } from "./pixel.js";
 
 const $ = (id) => document.getElementById(id);
 const pad = (n, size = 3) => String(n).padStart(size, "0");
-const money = (n) => `$${Number(n).toLocaleString("pt-BR")}`;
+const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi"];
+/** Números grandes ficam curtos: 12.345 → 12,3K; 3.400.000 → 3,4M. Abaixo de 10 mil, por extenso. */
+const compact = (n) => {
+  const v = Number(n);
+  if (Math.abs(v) < 10_000) return v.toLocaleString("pt-BR");
+  const tier = Math.min(SUFFIXES.length - 1, Math.floor(Math.log10(Math.abs(v)) / 3));
+  const scaled = v / 10 ** (tier * 3);
+  return `${scaled.toLocaleString("pt-BR", { maximumFractionDigits: Math.abs(scaled) < 100 ? 1 : 0 })}${SUFFIXES[tier]}`;
+};
+const money = (n) => `$${compact(n)}`;
+/** Bônus sobre o faturamento (Marca forte × nível do armazém), em %. */
+const bonusPercent = (stats) => Math.round((stats.payoutMultiplier - 1) * 100);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const icon = (item) => `<img class="item-icon" src="${itemIconURL(item)}" alt="" title="${escapeHtml(itemSymbol(item).name)}">`;
 
 const TOKEN_KEY = "armazem:token";
 const SPEEDS = [{ label: "1×", tps: 5 }, { label: "2×", tps: 10 }, { label: "4×", tps: 20 }, { label: "8×", tps: 40 }, { label: "½×", tps: 2.5 }];
-const CATEGORY_ICONS = { FROTA: "🤖", GALPAO: "▦", PRODUTOS: "▣", OPERACAO: "⏱", MODULOS: "⚙" };
+const CATEGORY_ICONS = { FROTA: "🤖", GALPAO: "▦", PRODUTOS: "▣", OPERACAO: "⏱", MODULOS: "⚙", CONTINUAS: "∞" };
 
 const state = {
   screen: "title",
@@ -217,7 +228,10 @@ function applyPlayer(p) {
   if (!state.mode || (state.mode === "CONTRACT" && !p.contract) || (state.mode === "FREE" && !p.freeShifts)) {
     state.mode = p.contract ? "CONTRACT" : "FREE";
   }
-  $("money").textContent = Number(p.money).toLocaleString("pt-BR");
+  $("money").textContent = compact(p.money);
+  $("money-box").title = `Saldo da empresa: $${Number(p.money).toLocaleString("pt-BR")}`;
+  renderReputation(p.reputation);
+  $("rep-box").hidden = state.screen === "title" || !p.freeShifts;
   updateTopBar();
   renderManual();
   const buyable = p.upgrades.filter((u) => !u.owned && u.available && u.affordable).length;
@@ -227,6 +241,17 @@ function applyPlayer(p) {
     el.classList.toggle("locked", !p.stats.modules.includes(el.dataset.module)));
   syncEditors(p);
   return p;
+}
+
+/** Nível do armazém e a barra de XP até o próximo. */
+function renderReputation(r) {
+  if (!r) return;
+  const span = r.nextLevel - r.levelStart;
+  const done = r.xp - r.levelStart;
+  $("rep-level").textContent = r.level;
+  $("rep-bar").style.width = `${Math.min(100, (100 * done) / span)}%`;
+  $("rep-box").title = `Nível ${r.level} do armazém · ${compact(done)}/${compact(span)} XP até o nível ${r.level + 1}`
+    + ` · +${r.bonusPercent}% em pedidos e faturamento`;
 }
 
 function updateTopBar() {
@@ -430,6 +455,7 @@ function show(name) {
   const inGame = name !== "title";
   $("top-level").hidden = !inGame;
   $("money-box").hidden = !inGame;
+  $("rep-box").hidden = !inGame || !state.player?.freeShifts;
   $("btn-shop").hidden = name !== "game";
   $("btn-shift").hidden = name !== "shop";
   if (state.player) updateTopBar();
@@ -537,6 +563,8 @@ function renderShop() {
     <dt>Turno</dt><dd>${s.maxTicks} ticks · ${s.orders} pedidos</dd>
     <dt>Prazo</dt><dd>${s.deadlineWindow} ticks por pedido</dd>
     <dt>Módulos</dt><dd>${s.modules.length ? s.modules.join(", ") : "—"}</dd>
+    <dt>Nível</dt><dd>${p.reputation.level} · ${compact(p.reputation.xp - p.reputation.levelStart)}/${compact(p.reputation.nextLevel - p.reputation.levelStart)} XP</dd>
+    <dt>Bônus</dt><dd>+${bonusPercent(s)}% no faturamento</dd>
     <dt>Recorde</dt><dd>${money(p.bestEarnings)} num turno</dd>`;
   $("trail").innerHTML = p.contracts.map((c) => `
     <li class="${c.done ? "done" : c.current ? "current" : "locked"}">
@@ -570,12 +598,13 @@ function upgradeCard(u, index) {
   card.style.setProperty("--delay", `${index * 50}ms`);
   const reqs = u.requires.filter((r) => !r.owned);
   card.innerHTML = `
-    <div class="node-head"><h4>${escapeHtml(u.name)}</h4><span class="cost">${u.owned ? "✓" : money(u.cost)}</span></div>
+    <div class="node-head"><h4>${escapeHtml(u.name)}${u.repeatable ? ` <small class="lvl">Nv ${u.level}</small>` : ""}</h4><span class="cost">${u.owned ? "✓" : money(u.cost)}</span></div>
     <p>${escapeHtml(u.description)}</p>
     ${reqs.length ? `<p class="req">🔒 Requer: ${reqs.map((r) => escapeHtml(r.name)).join(", ")}</p>` : ""}
     ${u.owned ? `<span class="tag">INSTALADO</span>`
       : `<button class="pbtn ${status === "buyable" ? "primary" : ""}" ${status === "buyable" ? "" : "disabled"}>
-           ${status === "locked" ? "Bloqueado" : status === "expensive" ? `Faltam ${money(u.cost - state.player.money)}` : `Comprar · ${money(u.cost)}`}
+           ${status === "locked" ? "Bloqueado" : status === "expensive" ? `Faltam ${money(u.cost - state.player.money)}`
+             : u.repeatable ? `Nv ${u.level + 1} · ${money(u.cost)}` : `Comprar · ${money(u.cost)}`}
          </button>`}`;
   card.querySelector("button")?.addEventListener("click", () => purchase(u, card));
   return card;
@@ -596,7 +625,7 @@ async function purchase(u, card) {
   state.result = null; // o armazém mudou: a próxima visita ao turno mostra a planta nova
   state.briefed = false;
   renderShop();
-  const fresh = [...document.querySelectorAll(".node h4")].find((h) => h.textContent === u.name)?.closest(".node");
+  const fresh = [...document.querySelectorAll(".node h4")].find((h) => h.firstChild?.textContent.trim() === u.name)?.closest(".node");
   fresh?.classList.add("just-bought");
   toast(`${u.name} instalado!`);
 }
@@ -781,7 +810,9 @@ function showOutcome() {
   const sum = (type) => r.frames.reduce((n, f) => n + f.events.filter((e) => e.type === type)
     .reduce((m, e) => m + (e.amount ?? 0), 0), 0);
   const parts = [["Entregas", sum("DELIVER")], ["Expressas", sum("EXPRESS")], ["Turno completo", sum("BONUS")],
-    ["Meta", shift.goal?.achieved ? shift.goal.reward : 0]].filter(([, v], i) => i === 0 || v > 0);
+    [`Bônus +${bonusPercent(p.stats)}%`, shift.bonus], ["Meta", shift.goal?.achieved ? shift.goal.reward : 0]]
+    .filter(([, v], i) => i === 0 || v > 0);
+  const levelUp = shift.level > shift.levelBefore;
   const traffic = trafficReport(r.frames);
   const fastest = r.delivered === r.totalOrders && !crashedRun(r) && previous.bestTicks != null && r.ticks < previous.bestTicks;
   renderGoal(shift.goal, shift.goal?.achieved);
@@ -790,6 +821,7 @@ function showOutcome() {
   if (crashed) sfx.error();
   else if (shift.earnings > 0) sfx.win();
   else sfx.fail();
+  if (levelUp) setTimeout(() => sfx.star(3), 600);
 
   openModal(`
     <p class="kicker">TURNO ${pad(shift.number, 2)} · ${escapeHtml(r.message)}</p>
@@ -801,6 +833,8 @@ function showOutcome() {
     ${shift.goal ? `<p class="goal ${shift.goal.achieved ? "met" : "missed"}">${shift.goal.achieved ? "✓ META CUMPRIDA" : "✗ Meta"}:
       ${escapeHtml(shift.goal.text)} <b>+${money(shift.goal.reward)}</b></p>` : ""}
     ${fastest ? `<p class="record">NOVO RECORDE: turno completo em ${r.ticks} ticks!</p>` : ""}
+    <p class="xp-gain">+${compact(shift.xp)} XP</p>
+    ${levelUp ? `<p class="record">ARMAZÉM NÍVEL ${shift.level}! +${p.reputation.bonusPercent}% em pedidos e faturamento</p>` : ""}
     ${trafficHtml(traffic, r.frames[0].robots.length)}
     <div class="score-grid">
       <div class="${r.delivered === r.totalOrders ? "met" : ""}"><span>ENTREGAS</span><b>${r.delivered}/${r.totalOrders}</b><small>${r.onTime} no prazo${late ? ` · ${late} atrasada${late > 1 ? "s" : ""}` : ""}</small></div>
