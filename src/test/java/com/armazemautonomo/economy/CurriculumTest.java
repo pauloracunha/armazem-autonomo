@@ -279,4 +279,14 @@ public class CurriculumTest {
             assertThat(s.floor().robotStarts()).hasSize(c.number() >= 13 ? 2 : 1);
         }
     }
+
+    @Test
+    void contratosComVariosRobosTemCorredoresLargos() {
+        for (Contract c : Curriculum.all()) {
+            var floor = c.scenario().floor();
+            if (floor.robotStarts().size() > 1) {
+                assertThat(WarehouseBuilderTest.narrowPassages(floor)).as("contrato %d", c.number()).isEmpty();
+            }
+        }
+    }
 }

@@ -164,4 +164,33 @@ public class WarehouseBuilderTest {
             assertThat(result.earnings()).isPositive();
         }
     }
+
+    /** Casas andáveis com parede dos dois lados (leste e oeste, ou norte e sul): passagem de largura 1. */
+    public static List<com.armazemautonomo.sim.Position> narrowPassages(com.armazemautonomo.sim.Floor floor) {
+        List<com.armazemautonomo.sim.Position> narrow = new java.util.ArrayList<>();
+        for (int y = 0; y < floor.height(); y++) {
+            for (int x = 0; x < floor.width(); x++) {
+                var p = new com.armazemautonomo.sim.Position(x, y);
+                if (!floor.tileAt(p).walkable()) {
+                    continue;
+                }
+                boolean eastWest = wall(floor, x - 1, y) && wall(floor, x + 1, y);
+                boolean northSouth = wall(floor, x, y - 1) && wall(floor, x, y + 1);
+                if (eastWest || northSouth) {
+                    narrow.add(p);
+                }
+            }
+        }
+        return narrow;
+    }
+
+    private static boolean wall(com.armazemautonomo.sim.Floor floor, int x, int y) {
+        return !floor.tileAt(new com.armazemautonomo.sim.Position(x, y)).walkable();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "galpao-2,doca-2,estantes-1", "galpao-2,galpao-3,estantes-1,estantes-2,doca-2,doca-3"})
+    void corredoresTemPeloMenosDuasCasasDeLargura(String csv) {
+        assertThat(narrowPassages(WarehouseBuilder.floor(owned(csv)))).as("[%s]", csv).isEmpty();
+    }
 }
