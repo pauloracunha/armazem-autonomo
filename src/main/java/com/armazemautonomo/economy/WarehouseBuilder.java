@@ -23,6 +23,7 @@ public final class WarehouseBuilder {
      * Plantas por nível de galpão. 1-4: vaga principal de cada produto; s: estante extra (sempre),
      * x: estante do corredor (estantes-1), y: porta-paletes (estantes-2). As extras repetem os produtos
      * à venda, em rodízio. D/E/F: docas 1, 2 e 3; R: vagas de robô.
+     * Todo corredor tem pelo menos 2 casas de largura, para os robôs poderem se desviar.
      */
     private static final List<List<String>> PLANS = List.of(
             List.of(
@@ -44,12 +45,12 @@ public final class WarehouseBuilder {
             List.of(
                     "################",
                     "#.1..2...3..4..#",
-                    "#.............F#",
-                    "#..ss..xx..ss..#",
+                    "#..ss..xx..ss.F#",
                     "#..##..##..##..#",
                     "#...yyy..yyy...#",
                     "#..xx..ss..xx..#",
                     "#..##..##..##..#",
+                    "#..............#",
                     "#DRRRR........E#",
                     "################"));
 
