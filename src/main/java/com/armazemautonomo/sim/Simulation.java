@@ -101,6 +101,12 @@ public final class Simulation {
     private long earnings;
     /** Entregas seguidas sem nenhuma batida da frota (combo). */
     private int streak;
+    /**
+     * Caminhos não dependem dos robôs, só da planta: as buscas ficam guardadas (as mais recentes), para que
+     * sensores chamados em laço não refaçam a busca no galpão inteiro a cada chamada.
+     */
+    private final Map<Position, Map<Position, Integer>> distances = lru(64);
+    private final Map<List<Position>, java.util.Optional<Direction>> firstSteps = lru(4096);
 
     private Simulation(Scenario scenario, FleetProgram fleet, SimulationLimits limits, Set<String> modules) {
         this.scenario = scenario;
@@ -435,20 +441,7 @@ public final class Simulation {
      * Empate fica com a primeira na ordem da planta. Nulo se nenhuma estante tem o item.
      */
     private Position nearestShelf(Position from, String item) {
-        Map<Position, Integer> distance = new HashMap<>();
-        ArrayDeque<Position> queue = new ArrayDeque<>();
-        distance.put(from, 0);
-        queue.add(from);
-        while (!queue.isEmpty()) {
-            Position current = queue.poll();
-            for (Direction d : Direction.values()) {
-                Position next = current.step(d);
-                if (!distance.containsKey(next) && floor.tileAt(next).walkable()) {
-                    distance.put(next, distance.get(current) + 1);
-                    queue.add(next);
-                }
-            }
-        }
+        Map<Position, Integer> distance = distances.computeIfAbsent(from, this::distancesFrom);
         Position best = null;
         long bestScore = Long.MAX_VALUE;
         for (Position p : shelfOrder) {
@@ -465,8 +458,32 @@ public final class Simulation {
         return best;
     }
 
+    /** Distância a pé de {@code from} até cada casa alcançável (ignora robôs). */
+    private Map<Position, Integer> distancesFrom(Position from) {
+        Map<Position, Integer> distance = new HashMap<>();
+        ArrayDeque<Position> queue = new ArrayDeque<>();
+        distance.put(from, 0);
+        queue.add(from);
+        while (!queue.isEmpty()) {
+            Position current = queue.poll();
+            for (Direction d : Direction.values()) {
+                Position next = current.step(d);
+                if (!distance.containsKey(next) && floor.tileAt(next).walkable()) {
+                    distance.put(next, distance.get(current) + 1);
+                    queue.add(next);
+                }
+            }
+        }
+        return distance;
+    }
+
     /** Busca em largura até o alvo (ignora robôs); devolve a direção do primeiro passo ou nulo. */
     private Direction firstStep(Position from, Position target) {
+        return firstSteps.computeIfAbsent(List.of(from, target),
+                k -> java.util.Optional.ofNullable(searchFirstStep(from, target))).orElse(null);
+    }
+
+    private Direction searchFirstStep(Position from, Position target) {
         if (from.equals(target) || !floor.tileAt(target).walkable()) {
             return null;
         }
@@ -493,6 +510,16 @@ public final class Simulation {
     }
 
     // ---- utilitários ----
+
+    /** Mapa que guarda só as {@code size} entradas usadas mais recentemente. */
+    private static <K, V> Map<K, V> lru(int size) {
+        return new java.util.LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                return size() > size;
+            }
+        };
+    }
 
     private List<OrderState> visiblePending() {
         return orders.stream().filter(o -> o.deliveredAt == null && o.order.arrival() <= tick).toList();

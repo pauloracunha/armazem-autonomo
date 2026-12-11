@@ -7,21 +7,22 @@ import java.util.List;
  *
  * @param cost       preço (nas repetíveis, o preço do primeiro nível)
  * @param requires   ids que precisam ter sido comprados antes
- * @param repeatable pode ser comprada de novo para sempre; cada nível custa {@value #GROWTH}× o anterior
+ * @param repeatable pode ser comprada de novo para sempre; cada nível custa {@code growth}× o anterior
+ * @param growth     fator de crescimento do preço por nível (só nas repetíveis)
  */
 public record Upgrade(String id, Category category, String name, String description, long cost, List<String> requires,
-                      boolean repeatable) {
+                      boolean repeatable, double growth) {
 
-    /** Fator de crescimento do preço de cada nível de uma melhoria repetível. */
+    /** Crescimento padrão do preço de cada nível de uma melhoria repetível. */
     public static final double GROWTH = 1.15;
 
     public Upgrade(String id, Category category, String name, String description, long cost, List<String> requires) {
-        this(id, category, name, description, cost, requires, false);
+        this(id, category, name, description, cost, requires, false, 1);
     }
 
-    /** Preço do próximo nível, tendo {@code level} níveis comprados: custo × 1,15^nível. */
+    /** Preço do próximo nível, tendo {@code level} níveis comprados: custo × crescimento^nível. */
     public long costAt(int level) {
-        return repeatable ? Math.round(cost * Math.pow(GROWTH, level)) : cost;
+        return repeatable ? Math.round(cost * Math.pow(growth, level)) : cost;
     }
 
     public enum Category {

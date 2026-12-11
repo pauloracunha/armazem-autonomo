@@ -555,7 +555,7 @@ function renderShop() {
   const s = p.stats;
   $("plant-stats").innerHTML = `
     <dt>Galpão</dt><dd>${s.width}×${s.height}</dd>
-    <dt>Robôs</dt><dd>${s.robots}</dd>
+    <dt>Robôs</dt><dd>${s.robots} de ${s.robotSlots} vagas</dd>
     <dt>Docas</dt><dd>${s.docks}</dd>
     <dt>Estantes</dt><dd>${s.shelves} · ${s.stockCapacity} un. cada, +1 a cada ${s.restockTicks} ticks</dd>
     <dt>Caçamba</dt><dd>${s.carry} ${s.carry > 1 ? "itens" : "item"} por robô</dd>

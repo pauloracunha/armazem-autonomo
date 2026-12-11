@@ -136,7 +136,10 @@ O manual do jogo mostra só o que já foi ensinado.
 
 - **faturamento**: soma dos pagamentos do turno, creditada no saldo
 - **árvore de melhorias**: frota, galpão, linhas de produto, operação e módulos; cada nó tem custo e requisitos
-- **melhorias contínuas**: compráveis para sempre; o nível n custa base × 1,15ⁿ
+- **melhorias contínuas**: compráveis para sempre; o nível n custa base × 1,15ⁿ (Expansão do galpão × 1,8ⁿ,
+  Robô extra × 1,4ⁿ)
+- **galpões gerados**: a expansão k gera um galpão de (16 + 4k)×(10 + 2k), com 4 + 2k vagas de robô e uma doca
+  a mais por nível; o Robô extra só pode ser comprado se houver vaga
 - **nível do armazém**: XP de 1 por entrega, +1 no prazo, +1 expressa; do nível L para o L+1 são 100 × L^1,5 XP;
   cada nível acima do 1 dá +2% de pedidos e de faturamento
 - **combo**: no turno livre, a n-ésima entrega seguida sem batida (BUMP ou BLOCKED de qualquer robô) paga

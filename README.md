@@ -14,7 +14,9 @@ estantes repetindo os produtos), estoque e reposição, caçambas de 2-3 itens, 
 e módulos que liberam funções extras (mapa de estoque, central de despacho, GPS, radar).
 
 A progressão não tem teto: as **melhorias contínuas** (prateleiras altas, marca forte, logística
-negociada, marketing) podem ser compradas para sempre, cada nível 15% mais caro que o anterior, e
+negociada, marketing) podem ser compradas para sempre, cada nível 15% mais caro que o anterior;
+depois do pavilhão, a **Expansão do galpão** gera plantas cada vez maiores (20×12, 24×14, …, sempre com
+corredores de 2 casas, mais estantes, docas e vagas de robô) e o **Robô extra** preenche as vagas; e
 cada entrega dá **XP** para o nível do armazém (+2% de pedidos e de faturamento por nível).
 
 No turno livre, entregas seguidas sem nenhuma batida da frota formam um **combo** (+10% por entrega,

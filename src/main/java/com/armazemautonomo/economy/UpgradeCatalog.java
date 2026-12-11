@@ -17,6 +17,8 @@ public final class UpgradeCatalog {
     public static final String VALUE_PLUS = "valor-plus";
     public static final String DEADLINE_PLUS = "prazo-plus";
     public static final String DEMAND_PLUS = "demanda-plus";
+    public static final String WAREHOUSE_PLUS = "galpao-plus";
+    public static final String ROBOT_PLUS = "robo-plus";
 
     private static final Map<String, Upgrade> ALL = new LinkedHashMap<>();
 
@@ -57,10 +59,20 @@ public final class UpgradeCatalog {
         repeatable(VALUE_PLUS, "Marca forte", "+3% no faturamento de cada turno, por nível.", 250, "cliente-fiel");
         repeatable(DEADLINE_PLUS, "Logística negociada", "+2% de prazo em todos os pedidos, por nível.", 200, "turno-longo");
         repeatable(DEMAND_PLUS, "Marketing", "+2% de pedidos por turno, por nível.", 350, "demanda-alta");
+        repeatable(WAREHOUSE_PLUS, "Expansão do galpão", "O galpão cresce 4 colunas e 2 linhas, com mais estantes, "
+                + "2 vagas de robô e uma doca a mais por nível. Caminhos mais longos: o prazo cresce junto.",
+                6000, 1.8, "galpao-3", "estantes-2");
+        repeatable(ROBOT_PLUS, "Robô extra", "Mais um robô na frota, por nível. Precisa de vaga: amplie o galpão "
+                + "quando as vagas acabarem.", 4000, 1.4, "robo-4");
     }
 
     private static void repeatable(String id, String name, String description, long cost, String... requires) {
-        ALL.put(id, new Upgrade(id, Category.CONTINUAS, name, description, cost, List.of(requires), true));
+        repeatable(id, name, description, cost, Upgrade.GROWTH, requires);
+    }
+
+    private static void repeatable(String id, String name, String description, long cost, double growth,
+                                   String... requires) {
+        ALL.put(id, new Upgrade(id, Category.CONTINUAS, name, description, cost, List.of(requires), true, growth));
     }
 
     private UpgradeCatalog() {

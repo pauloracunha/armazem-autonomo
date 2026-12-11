@@ -53,7 +53,7 @@ public class PlayerService {
             end
             """;
 
-    public static final int MAX_ROBOT_SCRIPTS = 8;
+    public static final int MAX_ROBOT_SCRIPTS = 32;
 
     /** Código inicial do turno livre, só com o que o jogador já aprendeu. */
     public static String starterFor(Player player) {
@@ -130,6 +130,12 @@ public class PlayerService {
                     .map(UpgradeCatalog::requirementName)
                     .collect(Collectors.joining(", "));
             throw new PurchaseException("Requer antes: " + missing + ".");
+        }
+        if (upgradeId.equals(UpgradeCatalog.ROBOT_PLUS)) {
+            WarehouseBuilder.Stats stats = WarehouseBuilder.stats(player.holdings());
+            if (stats.robots() >= stats.robotSlots()) {
+                throw new PurchaseException("Sem vaga para outro robô: compre Expansão do galpão.");
+            }
         }
         long cost = upgrade.costAt(player.level(upgradeId));
         if (player.getMoney() < cost) {

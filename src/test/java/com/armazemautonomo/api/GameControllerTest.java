@@ -194,6 +194,28 @@ class GameControllerTest {
     }
 
     @Test
+    void roboExtraPrecisaDeVagaNoGalpao() throws Exception {
+        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        player.earn(100_000);
+        for (String id : List.of("galpao-2", "galpao-3", "robo-2", "robo-3", "robo-4", "estantes-1", "estantes-2")) {
+            player.buy(id, 0);
+        }
+        players.save(player);
+        mvc.perform(post("/api/players/me/upgrades/robo-plus").header("X-Player-Token", token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("Expansão do galpão")));
+        mvc.perform(post("/api/players/me/upgrades/galpao-plus").header("X-Player-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stats.width").value(20))
+                .andExpect(jsonPath("$.stats.robotSlots").value(6))
+                .andExpect(jsonPath("$.floor.robots.length()").value(4));
+        mvc.perform(post("/api/players/me/upgrades/robo-plus").header("X-Player-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stats.robots").value(5))
+                .andExpect(jsonPath("$.floor.robots.length()").value(5));
+    }
+
+    @Test
     void salvaCodigo() throws Exception {
         mvc.perform(put("/api/players/me/code").header("X-Player-Token", token)
                         .contentType(MediaType.APPLICATION_JSON)
