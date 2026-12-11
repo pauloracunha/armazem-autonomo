@@ -17,6 +17,9 @@ A progressão não tem teto: as **melhorias contínuas** (prateleiras altas, mar
 negociada, marketing) podem ser compradas para sempre, cada nível 15% mais caro que o anterior, e
 cada entrega dá **XP** para o nível do armazém (+2% de pedidos e de faturamento por nível).
 
+No turno livre, entregas seguidas sem nenhuma batida da frota formam um **combo** (+10% por entrega,
+até 2×), cerca de 2% dos pedidos são **dourados** (valem 10×) e cada turno recebe uma **nota** de S a C.
+
 Nos turnos livres as estantes têm **estoque limitado** que se repõe aos poucos: com a frota
 crescendo, uma estante só não dá conta, e o galpão maior passa a valer pelas estantes extras. As melhorias também exigem contratos concluídos
 (o 3º robô, por exemplo, só depois do contrato 14, "Trânsito", que ensina a evitar travamentos).

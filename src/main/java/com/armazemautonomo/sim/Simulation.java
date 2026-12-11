@@ -99,6 +99,8 @@ public final class Simulation {
     private List<Event> tickEvents = new ArrayList<>();
     private int tick;
     private long earnings;
+    /** Entregas seguidas sem nenhuma batida da frota (combo). */
+    private int streak;
 
     private Simulation(Scenario scenario, FleetProgram fleet, SimulationLimits limits, Set<String> modules) {
         this.scenario = scenario;
@@ -238,10 +240,12 @@ public final class Simulation {
                 Direction direction = direction(robot, action.args().getFirst(), action.line());
                 Position target = robot.position.step(direction);
                 if (!floor.tileAt(target).walkable()) {
+                    streak = 0;
                     event(robot, EventType.BUMP, direction.scriptName(), 0);
                     yield false;
                 }
                 if (robotAt(target) != null) {
+                    streak = 0;
                     event(robot, EventType.BLOCKED, direction.scriptName(), 0);
                     yield false;
                 }
@@ -307,6 +311,17 @@ public final class Simulation {
             int paid = order.order.payment(tick, rules.latePercent());
             earnings += paid;
             event(robot, EventType.DELIVER, item, paid);
+            if (order.order.golden()) {
+                event(robot, EventType.GOLDEN, item, 0);
+            }
+            if (rules.combo()) {
+                double multiplier = Scenario.comboMultiplier(++streak);
+                int combo = (int) Math.round(paid * (multiplier - 1));
+                if (combo > 0) {
+                    earnings += combo;
+                    event(robot, EventType.COMBO, String.format(java.util.Locale.ROOT, "%.1f", multiplier), combo);
+                }
+            }
             int express = order.order.expressBonus(tick, rules.expressPercent());
             if (express > 0) {
                 earnings += express;

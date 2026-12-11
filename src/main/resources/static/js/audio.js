@@ -74,6 +74,15 @@ export const sfx = {
   },
   win: () => [NOTES.C5, NOTES.E5, NOTES.G5, NOTES.C6].forEach((f, i) =>
     tone({ freq: f, dur: i === 3 ? 0.35 : 0.12, gain: 0.4, delay: i * 0.1 })),
+  /** Entrega em combo: a nota sobe a cada passo do multiplicador (1,1× … 2,0×). */
+  combo: (multiplier) => {
+    const step = Math.round((multiplier - 1) * 10);
+    const freq = NOTES.C5 * 2 ** (step / 12 * 2);
+    tone({ freq, dur: 0.07, gain: 0.3 });
+    tone({ freq: freq * 1.5, dur: 0.12, gain: 0.3, delay: 0.06 });
+  },
+  golden: () => [NOTES.C5, NOTES.E5, NOTES.G5, NOTES.C6, NOTES.G5, NOTES.C6].forEach((f, i) =>
+    tone({ freq: f, dur: 0.1, gain: 0.35, delay: i * 0.06 })),
   star: (n) => tone({ freq: 660 + n * 220, to: 990 + n * 220, dur: 0.14, gain: 0.35 }),
   start: () => {
     tone({ freq: 330, to: 660, dur: 0.12, gain: 0.3 });

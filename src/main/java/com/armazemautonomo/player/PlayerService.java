@@ -5,6 +5,7 @@ import com.armazemautonomo.economy.Contract;
 import com.armazemautonomo.economy.Curriculum;
 import com.armazemautonomo.economy.Reputation;
 import com.armazemautonomo.economy.ShiftGoal;
+import com.armazemautonomo.economy.ShiftGrade;
 import com.armazemautonomo.economy.Upgrade;
 import com.armazemautonomo.economy.UpgradeCatalog;
 import com.armazemautonomo.economy.WarehouseBuilder;
@@ -153,10 +154,12 @@ public class PlayerService {
      * @param goal      meta do turno livre (nula no contrato)
      * @param bonus     parte do payout que veio de Marca forte e do nível do armazém
      * @param xp        experiência ganha no turno livre; {@code level}: nível do armazém depois dele
+     * @param grade     nota do turno livre (nula no contrato); {@code previousBest}: recorde antes dele
      */
     public record ShiftOutcome(Mode mode, int number, Contract contract, boolean completed, long payout,
                                Scenario scenario, RunResult result, long balance, ShiftGoal goal,
-                               boolean goalAchieved, long bonus, long xp, int levelBefore, int level) { }
+                               boolean goalAchieved, long bonus, long xp, int levelBefore, int level,
+                               ShiftGrade grade, long previousBest) { }
 
     /** Modo padrão: o contrato atual enquanto a trilha não acabou. */
     public static Mode defaultMode(Player player) {
@@ -211,21 +214,24 @@ public class PlayerService {
                 player.completeContract(contract.id(), contract.reward());
             }
             return new ShiftOutcome(mode, number, contract, completed, completed ? contract.reward() : 0,
-                    scenario, result, player.getMoney(), null, false, 0, 0, player.reputation(), player.reputation());
+                    scenario, result, player.getMoney(), null, false, 0, 0, player.reputation(), player.reputation(),
+                    null, 0);
         }
         ShiftGoal goal = ShiftGoal.forShift(scenario, player.seed(), number);
         boolean goalAchieved = goal.achieved(result);
         long bonus = Math.round(result.earnings() * (stats.payoutMultiplier() - 1));
         long payout = result.earnings() + bonus + (goalAchieved ? goal.reward() : 0);
         int levelBefore = player.reputation();
+        ShiftGrade grade = ShiftGrade.of(result);
+        Long best = shifts.bestEarnings(id);
         long xp = Reputation.xpOf(result);
         player.nextShift();
         player.earn(payout);
         player.gainXp(xp);
         shifts.save(new ShiftRecord(player, number, result.status().name(), payout, result.delivered(),
-                result.onTime(), result.totalOrders(), result.ticks(), goalAchieved, Instant.now(clock)));
+                result.onTime(), result.totalOrders(), result.ticks(), goalAchieved, grade.name(), Instant.now(clock)));
         return new ShiftOutcome(mode, number, null, false, payout, scenario, result, player.getMoney(),
-                goal, goalAchieved, bonus, xp, levelBefore, player.reputation());
+                goal, goalAchieved, bonus, xp, levelBefore, player.reputation(), grade, best == null ? 0 : best);
     }
 
     @Transactional

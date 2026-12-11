@@ -52,12 +52,17 @@ public class ShiftRecord {
     @Column(name = "goal_achieved", nullable = false)
     private boolean goalAchieved;
 
+    /** Nota do turno (S, A, B ou C); nula nos turnos jogados antes de existir a nota. */
+    @Column(length = 1)
+    private String grade;
+
     protected ShiftRecord() {
     }
 
     public ShiftRecord(Player player, int number, String status, long earnings, int delivered, int onTime,
-                       int totalOrders, int ticks, boolean goalAchieved, Instant createdAt) {
+                       int totalOrders, int ticks, boolean goalAchieved, String grade, Instant createdAt) {
         this.goalAchieved = goalAchieved;
+        this.grade = grade;
         this.player = player;
         this.number = number;
         this.status = status;
@@ -78,4 +83,5 @@ public class ShiftRecord {
     public int getTicks() { return ticks; }
     public Instant getCreatedAt() { return createdAt; }
     public boolean isGoalAchieved() { return goalAchieved; }
+    public String getGrade() { return grade; }
 }

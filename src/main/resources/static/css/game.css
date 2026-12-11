@@ -487,6 +487,20 @@ button.link { background: none; border: 0; padding: 0; color: var(--paper); font
 button.link:hover, button.link:focus-visible { color: var(--yellow); text-decoration: underline; }
 .technique { font-style: italic; color: var(--muted); }
 .tickets li.urgent { box-shadow: inset 0 0 0 2px #7fd4ff; }
+.tickets li.golden { box-shadow: inset 0 0 0 2px var(--yellow); background: rgba(245, 207, 85, .16); }
+.hud-combo { display: block; font: 12px var(--arcade); color: #ff8ad8; text-shadow: 2px 2px 0 #000; animation: blink .8s steps(2) infinite; }
+.bonus-list .combo { color: #ff8ad8; }
+.bonus-list .golden, .golden-line { color: var(--yellow); }
+.golden-line { text-align: center; font: 14px var(--arcade); margin: 8px 0 0; }
+.vs-best { text-align: center; font: 12px var(--arcade); color: var(--dim, #9aa0aa); margin: 6px 0 0; }
+.grade { width: 72px; height: 72px; margin: 4px auto 10px; display: grid; place-items: center; font: 44px var(--arcade);
+  border: 4px solid currentColor; text-shadow: 3px 3px 0 #000; box-shadow: 4px 4px 0 #000; animation: grade-in .5s steps(5); }
+.grade-S { color: var(--yellow); }
+.grade-A { color: var(--green); }
+.grade-B { color: #7fd4ff; }
+.grade-C { color: #9aa0aa; }
+.grade-mini { font: 10px var(--arcade); font-style: normal; }
+@keyframes grade-in { from { transform: scale(2.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 #btn-heat.off { opacity: .55; }
 
 /* ---------------------------------------------------------------- alto contraste */

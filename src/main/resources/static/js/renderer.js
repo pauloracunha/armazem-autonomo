@@ -398,6 +398,14 @@ export class Scene {
         case "EXPRESS":
           this.float(`EXPRESSA +$${ev.amount}`, x, y - 44, "#7fd4ff");
           break;
+        case "COMBO":
+          this.float(`COMBO ×${ev.detail.replace(".", ",")} +$${ev.amount}`, x, y - 56, "#ff8ad8");
+          break;
+        case "GOLDEN":
+          this.burst(x, y - 10, 46, ["#f5cf55", "#fff3b0", "#ffffff", "#d99a1e"], 95, 1.4, -90);
+          this.float("★ PEDIDO DOURADO ★", x, y - 70, "#f5cf55");
+          this.shake = 0.15;
+          break;
         case "BUMP":
         case "BLOCKED":
           this.shake = 0.22;

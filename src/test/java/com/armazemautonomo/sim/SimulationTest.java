@@ -387,6 +387,52 @@ class SimulationTest {
                 .containsExactly("1", "6", "1", "1", "1", "0", "nil");
     }
 
+    // ---- combo e pedido dourado ----
+
+    static final Scenario.Rules COMBO = new Scenario.Rules(null, false, false, 0, 0, 1, 50, 50, true);
+    static final String AGAIN = " move(west) move(west) pick() move(east) move(east) drop()";
+
+    static Scenario threeOrders() {
+        return new Scenario(corridor(), List.of(new Scenario.Order("caixa", 0, 1000, 10),
+                new Scenario.Order("caixa", 0, 1000, 10), new Scenario.Order("caixa", 0, 1000, 10)), 100, COMBO);
+    }
+
+    @Test
+    void comboPagaMaisACadaEntregaSeguida() {
+        RunResult result = run(threeOrders(), FETCH_ONE + AGAIN + AGAIN);
+        // 3 × ($10 + $5 de expressa) + combo 1,1× (+$1) + combo 1,2× (+$2)
+        assertThat(result.earnings()).isEqualTo(48);
+        assertThat(result.frames().stream().flatMap(f -> f.events().stream())
+                .filter(e -> e.type() == EventType.COMBO))
+                .extracting(RunResult.Event::detail, RunResult.Event::amount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("1.1", 1),
+                        org.assertj.core.groups.Tuple.tuple("1.2", 2));
+    }
+
+    @Test
+    void batidaZeraOCombo() {
+        RunResult result = run(threeOrders(), FETCH_ONE + " move(east)" + AGAIN + AGAIN);
+        assertThat(result.count(EventType.BUMP)).isEqualTo(1);
+        // depois da batida a 2ª entrega volta a 1,0× e só a 3ª ganha combo (1,1×)
+        assertThat(result.earnings()).isEqualTo(46);
+    }
+
+    @Test
+    void comboSoComARegraLigada() {
+        Scenario plain = new Scenario(corridor(), threeOrders().orders(), 100);
+        assertThat(run(plain, FETCH_ONE + AGAIN + AGAIN).count(EventType.COMBO)).isZero();
+        assertThat(Scenario.comboMultiplier(1)).isEqualTo(1.0);
+        assertThat(Scenario.comboMultiplier(50)).isEqualTo(Scenario.COMBO_MAX);
+    }
+
+    @Test
+    void pedidoDouradoAvisaNaEntrega() {
+        RunResult result = run(new Scenario(corridor(), List.of(new Scenario.Order("caixa", 0, 3, 100, true)), 50),
+                FETCH_ONE);
+        assertThat(result.frames().getLast().events()).extracting(RunResult.Event::type)
+                .containsExactly(EventType.DELIVER, EventType.GOLDEN);
+    }
+
     @Test
     void regrasMudamAtrasoEExpressa() {
         var generous = new Scenario.Rules(null, false, false, 0, 0, 1, 75, 100);

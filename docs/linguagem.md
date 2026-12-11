@@ -139,4 +139,9 @@ O manual do jogo mostra só o que já foi ensinado.
 - **melhorias contínuas**: compráveis para sempre; o nível n custa base × 1,15ⁿ
 - **nível do armazém**: XP de 1 por entrega, +1 no prazo, +1 expressa; do nível L para o L+1 são 100 × L^1,5 XP;
   cada nível acima do 1 dá +2% de pedidos e de faturamento
+- **combo**: no turno livre, a n-ésima entrega seguida sem batida (BUMP ou BLOCKED de qualquer robô) paga
+  mais min(10% × (n − 1), 100%) do valor; uma batida zera a sequência
+- **pedido dourado**: cerca de 2% dos pedidos do turno livre valem 10× (★ na fila)
+- **nota do turno**: cada pedido vale 1 ponto no prazo (0,5 atrasado) e +0,25 se expresso; S com ≥ 90% dos
+  pontos e todos entregues, A ≥ 75%, B ≥ 50%, senão C
 - **tamanho** e **operações** do código continuam aparecendo no resultado, como informação

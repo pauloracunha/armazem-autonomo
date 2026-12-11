@@ -60,7 +60,7 @@ public class DemoController {
         RunResult result = Simulation.run(scenario,
                 Compiler.compile(CODE, Simulation.natives(Set.of("gps"))), properties.limits(), Set.of("gps"));
         demo = new ShiftResponse(PlayerService.Mode.FREE, 0, null, false, result.earnings(), 0,
-                FloorView.of(scenario.floor()), OrderView.of(scenario), scenario.maxTicks(), result, null, 0, 0, 1, 1);
+                FloorView.of(scenario.floor()), OrderView.of(scenario), scenario.maxTicks(), result, null, 0, 0, 1, 1, null, 0, 0);
     }
 
     @GetMapping("/api/demo")

@@ -14,6 +14,7 @@ import com.armazemautonomo.api.GameDtos.ContractView;
 import com.armazemautonomo.api.GameDtos.SyllabusEntry;
 import com.armazemautonomo.economy.Contract;
 import com.armazemautonomo.economy.Curriculum;
+import com.armazemautonomo.economy.ShiftGrade;
 import com.armazemautonomo.economy.UpgradeCatalog;
 import com.armazemautonomo.economy.WarehouseBuilder;
 import com.armazemautonomo.player.Player;
@@ -74,7 +75,9 @@ public class GameController {
                 outcome.contract() == null ? null : outcome.contract().id(), outcome.completed(),
                 outcome.payout(), outcome.balance(), FloorView.of(scenario.floor()), OrderView.of(scenario),
                 scenario.maxTicks(), outcome.result(), GoalView.of(outcome.goal(), outcome.goalAchieved()),
-                outcome.bonus(), outcome.xp(), outcome.levelBefore(), outcome.level());
+                outcome.bonus(), outcome.xp(), outcome.levelBefore(), outcome.level(),
+                outcome.grade() == null ? null : outcome.grade().name(),
+                outcome.grade() == null ? 0 : ShiftGrade.score(outcome.result()), outcome.previousBest());
     }
 
     @PutMapping("/me/code")

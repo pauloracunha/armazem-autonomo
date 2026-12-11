@@ -41,9 +41,16 @@ public record RunResult(
 
     /**
      * EXPRESS: bônus de entrega rápida (logo após o DELIVER). BONUS: turno completo antes do fim (robô -1).
-     * RETURN: item devolvido à estante com drop().
+     * RETURN: item devolvido à estante com drop(). COMBO: bônus de entregas seguidas sem batida (detalhe:
+     * o multiplicador, como "1.3"). GOLDEN: o pedido entregue era dourado.
      */
-    public enum EventType { BUMP, BLOCKED, PICK, PICK_FAILED, DELIVER, DROP_FAILED, EXPRESS, BONUS, RETURN }
+    public enum EventType { BUMP, BLOCKED, PICK, PICK_FAILED, DELIVER, DROP_FAILED, EXPRESS, BONUS, RETURN, COMBO,
+        GOLDEN }
 
     public record LogLine(int tick, int robot, String text) { }
+
+    /** Quantos eventos deste tipo aconteceram no turno. */
+    public long count(EventType type) {
+        return frames.stream().flatMap(f -> f.events().stream()).filter(e -> e.type() == type).count();
+    }
 }
