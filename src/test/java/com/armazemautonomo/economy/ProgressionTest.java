@@ -59,6 +59,42 @@ class ProgressionTest {
     }
 
     @Test
+    void prestigioCresceDevagarESemTeto() {
+        assertThat(Branch.multiplier(0)).isEqualTo(1.0);
+        assertThat(Branch.multiplier(50_000)).isCloseTo(1.2236, org.assertj.core.data.Offset.offset(0.001));
+        assertThat(Branch.multiplier(1_000_000)).isCloseTo(2.0, org.assertj.core.data.Offset.offset(0.001));
+        // 100 filiais, cada uma faturando o mínimo multiplicado pelo prestígio que já tem
+        long banked = 0;
+        double previous = 1;
+        for (int branch = 1; branch <= 100; branch++) {
+            banked += Math.round(Branch.REQUIRED_EARNINGS * Branch.multiplier(banked));
+            double now = Branch.multiplier(banked);
+            assertThat(now).isGreaterThan(previous);
+            previous = now;
+        }
+        // cresce, mas não explode: raiz do acumulado
+        assertThat(previous).isBetween(5.0, 40.0);
+        assertThat(Branch.multiplier(Long.MAX_VALUE)).isFinite();
+    }
+
+    @Test
+    void mutadoresEPrestigioEntramNoPagamento() {
+        var plain = WarehouseBuilder.stats(holdings(Map.of(), 1));
+        var branch = WarehouseBuilder.stats(new WarehouseBuilder.Holdings(OWNED, Map.of(), 1,
+                Set.of(com.armazemautonomo.sim.Mutator.BREAKDOWN, com.armazemautonomo.sim.Mutator.COMPOSITE), 1.5));
+        assertThat(branch.mutatorBonusPercent()).isEqualTo(45);
+        assertThat(branch.payoutMultiplier()).isCloseTo(plain.payoutMultiplier() * 1.5 * 1.45,
+                org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(branch.modules()).contains(com.armazemautonomo.sim.Simulation.MAINTENANCE,
+                com.armazemautonomo.sim.Simulation.COMPOSITE_ORDERS);
+        assertThat(branch.mutators()).containsExactly("quebra", "composto");
+        var scenario = WarehouseBuilder.scenario(new WarehouseBuilder.Holdings(OWNED, Map.of(), 1,
+                Set.of(com.armazemautonomo.sim.Mutator.COMPOSITE), 1), 7, 3);
+        assertThat(scenario.orders()).anyMatch(o -> o.quantity() > 1);
+        assertThat(scenario.rules().has(com.armazemautonomo.sim.Mutator.COMPOSITE)).isTrue();
+    }
+
+    @Test
     void reputacaoNaoTemTeto() {
         assertThat(Reputation.level(0)).isEqualTo(1);
         assertThat(Reputation.level(99)).isEqualTo(1);

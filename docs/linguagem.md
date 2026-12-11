@@ -145,6 +145,13 @@ O manual do jogo mostra só o que já foi ensinado.
 - **combo**: no turno livre, a n-ésima entrega seguida sem batida (BUMP ou BLOCKED de qualquer robô) paga
   mais min(10% × (n − 1), 100%) do valor; uma batida zera a sequência
 - **pedido dourado**: cerca de 2% dos pedidos do turno livre valem 10× (★ na fila)
+- **filial**: com o pavilhão e $50.000 faturados na filial atual, abre-se a próxima; saldo, melhorias e níveis
+  zeram (módulos, código, contratos e XP ficam) e o prestígio passa a 1 + 0,1 × √(faturamento acumulado ÷ 10.000)
+- **mutadores** (escolhidos ao abrir a filial; bônus somados no faturamento):
+  mão única +15% (linha par só para leste, ímpar só para oeste), quebra +20% (pane a cada ~120 ações;
+  `broken()` e `repair()` ×3), pedido composto +25% (35% dos pedidos pedem 2-3 unidades; `order_qty(i)`),
+  estoque compartilhado +20% (estantes do mesmo produto dividem metade da capacidade somada), ruído +15%
+  (10% dos movimentos escorregam, evento SLIP)
 - **nota do turno**: cada pedido vale 1 ponto no prazo (0,5 atrasado) e +0,25 se expresso; S com ≥ 90% dos
   pontos e todos entregues, A ≥ 75%, B ≥ 50%, senão C
 - **tamanho** e **operações** do código continuam aparecendo no resultado, como informação

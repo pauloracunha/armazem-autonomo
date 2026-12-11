@@ -401,6 +401,25 @@ export class Scene {
         case "COMBO":
           this.float(`COMBO ×${ev.detail.replace(".", ",")} +$${ev.amount}`, x, y - 56, "#ff8ad8");
           break;
+        case "SLIP":
+          this.float("~", x, y - 30, "#9aa0aa");
+          break;
+        case "BREAKDOWN":
+          this.burst(x, y - 18, 16, ["#ff5a4e", "#f5a623", "#3b3f46"], 45, 0.8, -40);
+          this.float("PANE!", x, y - 40, "#ff5a4e");
+          this.shake = 0.2;
+          break;
+        case "BROKEN":
+          this.float("×", x, y - 30, "#ff5a4e");
+          break;
+        case "REPAIR":
+          this.burst(x, y - 18, 6, ["#f5cf55", "#ffffff"], 25, 0.4, -20);
+          this.float(ev.detail === "0" ? "CONSERTADO" : "🔧", x, y - 36, "#4cc38a");
+          break;
+        case "PARTIAL":
+          this.burst(x, y - 10, 8, ["#4cc38a", "#ffffff"], 30, 0.5, -30);
+          this.float(`faltam ${ev.detail}`, x, y - 32, "#4cc38a");
+          break;
         case "GOLDEN":
           this.burst(x, y - 10, 46, ["#f5cf55", "#fff3b0", "#ffffff", "#d99a1e"], 95, 1.4, -90);
           this.float("★ PEDIDO DOURADO ★", x, y - 70, "#f5cf55");

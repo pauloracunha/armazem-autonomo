@@ -6,7 +6,8 @@ const ACTIONS = new Set(["move", "pick", "drop", "wait"]);
 const SENSORS = new Set(["x", "y", "holding", "robot_id", "robot_count", "tick", "order_count", "order",
   "shelf_x", "shelf_y", "dock_x", "dock_y", "can_move", "print",
   "order_deadline", "order_value", "path_dir", "robot_x", "robot_y",
-  "stock", "nearest_x", "nearest_y", "claim", "claimed", "cargo_count", "cargo"]);
+  "stock", "nearest_x", "nearest_y", "claim", "claimed", "cargo_count", "cargo",
+  "repair", "broken", "order_qty"]);
 const DIRECTIONS = new Set(["north", "south", "east", "west"]);
 
 const TOKEN = /(\/\/.*$)|("[^"\n]*"?)|(\b\d+\b)|([A-Za-z_]\w*)|([^\sA-Za-z_\d"]+)|(\s+)/gm;

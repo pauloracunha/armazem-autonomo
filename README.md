@@ -22,6 +22,11 @@ cada entrega dá **XP** para o nível do armazém (+2% de pedidos e de faturamen
 No turno livre, entregas seguidas sem nenhuma batida da frota formam um **combo** (+10% por entrega,
 até 2×), cerca de 2% dos pedidos são **dourados** (valem 10×) e cada turno recebe uma **nota** de S a C.
 
+Com o pavilhão e $50 mil faturados, dá para abrir uma **filial**: saldo, melhorias e níveis zeram, mas o
+código, os contratos, os módulos e o nível do armazém continuam, e o faturamento vira um multiplicador
+permanente (1 + 0,1 × √(faturamento ÷ 10 mil)). Cada filial pode ligar **mutadores** que pagam mais e trazem
+problemas novos: mão única, quebra (`repair()`), pedido composto (`order_qty(i)`), estoque compartilhado e ruído.
+
 Nos turnos livres as estantes têm **estoque limitado** que se repõe aos poucos: com a frota
 crescendo, uma estante só não dá conta, e o galpão maior passa a valer pelas estantes extras. As melhorias também exigem contratos concluídos
 (o 3º robô, por exemplo, só depois do contrato 14, "Trânsito", que ensina a evitar travamentos).

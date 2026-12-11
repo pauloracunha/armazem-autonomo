@@ -67,6 +67,12 @@ public class GameController {
         return state(service.get(token));
     }
 
+    @PostMapping("/me/branches")
+    public PlayerState openBranch(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody GameDtos.BranchRequest request) {
+        service.openBranch(token, request.mutators());
+        return state(service.get(token));
+    }
+
     @PostMapping("/me/shifts")
     public ShiftResponse runShift(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody ShiftRequest request) {
         PlayerService.ShiftOutcome outcome = service.runShift(token, request.code(), request.robots(), request.mode());
@@ -108,6 +114,6 @@ public class GameController {
                 WarehouseBuilder.stats(player.holdings()), FloorView.of(next.floor()), OrderView.of(next),
                 UpgradeCatalog.all().stream().map(u -> UpgradeView.of(u, player)).toList(),
                 service.history(player.getId()).stream().map(HistoryEntry::of).toList(),
-                GameDtos.ReputationView.of(player));
+                GameDtos.ReputationView.of(player), GameDtos.BranchView.of(player));
     }
 }

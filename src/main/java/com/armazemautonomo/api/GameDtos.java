@@ -1,6 +1,8 @@
 package com.armazemautonomo.api;
 
+import com.armazemautonomo.economy.Branch;
 import com.armazemautonomo.economy.Contract;
+import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.economy.Reputation;
 import com.armazemautonomo.economy.Upgrade;
 import com.armazemautonomo.economy.UpgradeCatalog;
@@ -45,14 +47,18 @@ public final class GameDtos {
         }
     }
 
-    /** @param urgent prazo bem mais curto que o normal do turno (e valor dobrado) */
-    public record OrderView(String item, int arrival, int deadline, int value, boolean urgent, boolean golden) {
+    /**
+     * @param urgent   prazo bem mais curto que o normal do turno (e valor dobrado)
+     * @param quantity unidades pedidas (pedido composto)
+     */
+    public record OrderView(String item, int arrival, int deadline, int value, boolean urgent, boolean golden,
+                            int quantity) {
 
         static List<OrderView> of(Scenario scenario) {
             int normal = scenario.orders().stream().mapToInt(o -> o.deadline() - o.arrival()).max().orElse(0);
             return scenario.orders().stream()
                     .map(o -> new OrderView(o.item(), o.arrival(), o.deadline(), o.value(),
-                            o.deadline() - o.arrival() < normal * 3 / 4, o.golden()))
+                            o.deadline() - o.arrival() < normal * 3 / 4, o.golden(), o.quantity()))
                     .toList();
         }
     }
@@ -82,6 +88,33 @@ public final class GameDtos {
                     upgrade.repeatable(), level);
         }
     }
+
+    public record MutatorView(String id, String name, String description, int bonusPercent, boolean active) { }
+
+    /**
+     * Filial atual e a próxima.
+     *
+     * @param multiplier     prestígio atual; {@code nextMultiplier}: o que valeria ao abrir a próxima agora
+     * @param earnings       faturamento da filial atual; {@code required}: o mínimo para abrir a próxima
+     * @param canOpen        já dá para abrir uma filial
+     */
+    public record BranchView(int number, double multiplier, double nextMultiplier, long earnings, long required,
+                             boolean hasPavilion, boolean canOpen, List<MutatorView> mutators) {
+
+        static BranchView of(Player player) {
+            boolean pavilion = player.getUpgrades().contains(Branch.REQUIRED_UPGRADE);
+            Set<Mutator> active = player.activeMutators();
+            return new BranchView(player.getBranch(), player.prestige(),
+                    Branch.multiplier(player.getBankedEarnings() + player.getBranchEarnings()),
+                    player.getBranchEarnings(), Branch.REQUIRED_EARNINGS, pavilion,
+                    pavilion && player.getBranchEarnings() >= Branch.REQUIRED_EARNINGS,
+                    java.util.Arrays.stream(Mutator.values()).map(m -> new MutatorView(m.id(), m.label(),
+                            m.description(), m.bonusPercent(), active.contains(m))).toList());
+        }
+    }
+
+    /** @param mutators ids dos mutadores da filial nova */
+    public record BranchRequest(@Size(max = 10) List<@Size(max = 40) String> mutators) { }
 
     /**
      * Nível do armazém e a barra de experiência.
@@ -147,7 +180,7 @@ public final class GameDtos {
                               boolean commonTab, List<SyllabusEntry> syllabus,
                               WarehouseBuilder.Stats stats, FloorView floor, List<OrderView> nextOrders,
                               List<UpgradeView> upgrades, List<HistoryEntry> history,
-                              ReputationView reputation) { }
+                              ReputationView reputation, BranchView branch) { }
 
     /**
      * @param code   script comum (roda primeiro em todos os robôs)

@@ -56,6 +56,10 @@ public final class Simulation {
             new NativeSpec("can_move", 1, false),
             new NativeSpec("print", 1, false));
 
+    /** Ids dos "módulos" que os mutadores liberam (não estão na árvore). */
+    public static final String MAINTENANCE = "manutencao";
+    public static final String COMPOSITE_ORDERS = "composto";
+
     /** Módulo de hardware: sensores extras liberados pela árvore de melhorias. */
     public record Module(String id, String name, List<NativeSpec> natives) { }
 
@@ -77,7 +81,18 @@ public final class Simulation {
                     new NativeSpec("claimed", 1, false))),
             new Module("garra-2", "Caçamba dupla", List.of(
                     new NativeSpec("cargo_count", 0, false),
-                    new NativeSpec("cargo", 1, false))));
+                    new NativeSpec("cargo", 1, false))),
+            // liberados pelos mutadores da filial
+            new Module(MAINTENANCE, "Mutador Quebra", List.of(
+                    new NativeSpec("repair", 0, true),
+                    new NativeSpec("broken", 0, false))),
+            new Module(COMPOSITE_ORDERS, "Mutador Pedido composto", List.of(
+                    new NativeSpec("order_qty", 1, false))));
+
+    /** Chance de pane por ação e de escorregão por movimento; consertos para sair da pane. */
+    static final double BREAKDOWN_CHANCE = 1.0 / 120;
+    static final double SLIP_CHANCE = 0.1;
+    static final int REPAIRS = 3;
 
     private static final Map<String, Object> GLOBALS = Arrays.stream(Direction.values())
             .collect(Collectors.toUnmodifiableMap(Direction::scriptName, Direction::scriptName));
@@ -96,6 +111,15 @@ public final class Simulation {
     /** Estantes na ordem da planta (linha a linha) e o estoque de cada uma (só com estoque limitado). */
     private final List<Position> shelfOrder;
     private final Map<Position, Integer> stock = new HashMap<>();
+    /**
+     * Estante que guarda o estoque de cada estante: ela mesma, ou a primeira do produto com estoque
+     * compartilhado. Capacidade e reposição por tick de cada estoque.
+     */
+    private final Map<Position, Position> stockKey = new HashMap<>();
+    private final Map<Position, Integer> stockCap = new HashMap<>();
+    private final Map<Position, Integer> restockAmount = new HashMap<>();
+    private final java.util.Random breakdowns;
+    private final java.util.Random slips;
     private List<Event> tickEvents = new ArrayList<>();
     private int tick;
     private long earnings;
@@ -115,9 +139,22 @@ public final class Simulation {
         this.shelfOrder = floor.shelves().keySet().stream()
                 .sorted(java.util.Comparator.comparingInt(Position::y).thenComparingInt(Position::x))
                 .toList();
-        if (rules.limitedStock()) {
-            shelfOrder.forEach(p -> stock.put(p, rules.stockCapacity()));
+        boolean shared = rules.has(Mutator.SHARED_STOCK);
+        for (Position p : shelfOrder) {
+            String item = floor.shelves().get(p);
+            Position key = shared ? shelfOrder.stream().filter(q -> item.equals(floor.shelves().get(q))).findFirst()
+                    .orElseThrow() : p;
+            stockKey.put(p, key);
+            if (rules.limitedStock() && !stock.containsKey(key)) {
+                int count = shared ? (int) shelfOrder.stream().filter(q -> item.equals(floor.shelves().get(q))).count() : 1;
+                int capacity = Math.max(rules.stockCapacity(), rules.stockCapacity() * count / 2);
+                stockCap.put(key, capacity);
+                restockAmount.put(key, Math.max(1, count / 2));
+                stock.put(key, capacity);
+            }
         }
+        this.breakdowns = new java.util.Random(rules.seed() * 7 + 1);
+        this.slips = new java.util.Random(rules.seed() * 11 + 2);
         this.fleet = fleet;
         if (fleet.programs().size() != scenario.floor().robotStarts().size()) {
             throw new IllegalArgumentException("Um programa por robô: esperado %d, recebido %d"
@@ -226,7 +263,7 @@ public final class Simulation {
     /** Reposição: a cada {@code restockTicks}, cada estante abaixo da capacidade ganha 1 unidade. */
     private void restock() {
         if (rules.limitedStock() && tick % rules.restockTicks() == 0) {
-            stock.replaceAll((p, n) -> Math.min(rules.stockCapacity(), n + 1));
+            stock.replaceAll((p, n) -> Math.min(stockCap.get(p), n + restockAmount.get(p)));
         }
     }
 
@@ -241,7 +278,19 @@ public final class Simulation {
     // ---- ações (gastam tick) ----
 
     private Object perform(Robot robot, Vm.Paused action) {
-        return switch (action.action()) {
+        String name = action.action();
+        if (rules.has(Mutator.BREAKDOWN) && !name.equals("wait") && !name.equals("repair")) {
+            if (robot.broken > 0) {
+                event(robot, EventType.BROKEN, name, 0);
+                return false;
+            }
+            if (breakdowns.nextDouble() < BREAKDOWN_CHANCE) {
+                robot.broken = REPAIRS;
+                event(robot, EventType.BREAKDOWN, name, 0);
+                return false;
+            }
+        }
+        return switch (name) {
             case "move" -> {
                 Direction direction = direction(robot, action.args().getFirst(), action.line());
                 Position target = robot.position.step(direction);
@@ -250,9 +299,18 @@ public final class Simulation {
                     event(robot, EventType.BUMP, direction.scriptName(), 0);
                     yield false;
                 }
+                if (!oneWayAllows(robot.position, direction)) {
+                    streak = 0;
+                    event(robot, EventType.BUMP, "contramão", 0);
+                    yield false;
+                }
                 if (robotAt(target) != null) {
                     streak = 0;
                     event(robot, EventType.BLOCKED, direction.scriptName(), 0);
+                    yield false;
+                }
+                if (rules.has(Mutator.NOISE) && slips.nextDouble() < SLIP_CHANCE) {
+                    event(robot, EventType.SLIP, direction.scriptName(), 0);
                     yield false;
                 }
                 robot.position = target;
@@ -266,13 +324,13 @@ public final class Simulation {
                 String failure = robot.cargo.size() >= rules.carryCapacity()
                         ? (rules.carryCapacity() == 1 ? "mãos ocupadas" : "caçamba cheia")
                         : item == null ? "não está numa estante"
-                        : rules.limitedStock() && stock.get(robot.position) == 0 ? "estante vazia" : null;
+                        : rules.limitedStock() && stockAt(robot.position) == 0 ? "estante vazia" : null;
                 if (failure != null) {
                     event(robot, EventType.PICK_FAILED, failure, 0);
                     yield false;
                 }
                 if (rules.limitedStock()) {
-                    stock.merge(robot.position, -1, Integer::sum);
+                    stock.merge(stockKey.get(robot.position), -1, Integer::sum);
                 }
                 robot.cargo.add(item);
                 event(robot, EventType.PICK, item, 0);
@@ -293,6 +351,13 @@ public final class Simulation {
                 yield true;
             }
             case "wait" -> true;
+            case "repair" -> {
+                if (robot.broken > 0) {
+                    robot.broken--;
+                    event(robot, EventType.REPAIR, String.valueOf(robot.broken), 0);
+                }
+                yield true;
+            }
             default -> throw new IllegalStateException("Ação sem implementação: " + action.action());
         };
     }
@@ -313,6 +378,10 @@ public final class Simulation {
             }
             it.remove();
             delivered = true;
+            if (--order.remaining > 0) {
+                event(robot, EventType.PARTIAL, String.valueOf(order.remaining), 0);
+                continue;
+            }
             order.deliveredAt = tick;
             int paid = order.order.payment(tick, rules.latePercent());
             earnings += paid;
@@ -353,7 +422,8 @@ public final class Simulation {
             return false;
         }
         if (rules.limitedStock()) {
-            stock.merge(robot.position, 1, (a, b) -> Math.min(rules.stockCapacity(), a + b));
+            Position key = stockKey.get(robot.position);
+            stock.merge(key, 1, (a, b) -> Math.min(stockCap.get(key), a + b));
         }
         event(robot, EventType.RETURN, item, 0);
         return true;
@@ -374,7 +444,7 @@ public final class Simulation {
             case "stock" -> {
                 Position p = new Position((int) number(robot, args.get(0), name, line),
                         (int) number(robot, args.get(1), name, line));
-                yield rules.limitedStock() && stock.containsKey(p) ? (Object) (long) stock.get(p) : null;
+                yield rules.limitedStock() && stockKey.containsKey(p) ? (Object) (long) stockAt(p) : null;
             }
             case "nearest_x", "nearest_y" -> {
                 Position p = nearestShelf(robot.position, text(robot, args.getFirst(), name, line));
@@ -389,6 +459,8 @@ public final class Simulation {
                 yield true;
             }
             case "claimed" -> pendingAt(robot, args.getFirst(), name, line, o -> o.claimedBy != null);
+            case "order_qty" -> pendingAt(robot, args.getFirst(), name, line, o -> (long) o.remaining);
+            case "broken" -> robot.broken > 0;
             case "robot_id" -> (long) robot.id;
             case "robot_count" -> (long) robots.size();
             case "tick" -> (long) tick;
@@ -406,7 +478,7 @@ public final class Simulation {
             case "dock_y" -> (long) nearestDock(robot).y();
             case "can_move" -> {
                 Position target = robot.position.step(direction(robot, args.getFirst(), line));
-                yield floor.tileAt(target).walkable() && robotAt(target) == null;
+                yield canStep(robot.position, direction(robot, args.getFirst(), line)) && robotAt(target) == null;
             }
             case "path_dir" -> {
                 Position target = new Position((int) number(robot, args.get(0), name, line),
@@ -448,7 +520,7 @@ public final class Simulation {
             if (!item.equals(floor.shelves().get(p))) {
                 continue;
             }
-            boolean empty = rules.limitedStock() && stock.get(p) == 0;
+            boolean empty = rules.limitedStock() && stockAt(p) == 0;
             long score = (empty ? 1_000_000L : 0) + distance.getOrDefault(p, 100_000);
             if (score < bestScore) {
                 best = p;
@@ -468,7 +540,7 @@ public final class Simulation {
             Position current = queue.poll();
             for (Direction d : Direction.values()) {
                 Position next = current.step(d);
-                if (!distance.containsKey(next) && floor.tileAt(next).walkable()) {
+                if (!distance.containsKey(next) && canStep(current, d)) {
                     distance.put(next, distance.get(current) + 1);
                     queue.add(next);
                 }
@@ -495,7 +567,7 @@ public final class Simulation {
             Position current = queue.poll();
             for (Direction d : Direction.values()) {
                 Position next = current.step(d);
-                if (firstMove.containsKey(next) || !floor.tileAt(next).walkable()) {
+                if (firstMove.containsKey(next) || !canStep(current, d)) {
                     continue;
                 }
                 Direction first = current.equals(from) ? d : firstMove.get(current);
@@ -510,6 +582,27 @@ public final class Simulation {
     }
 
     // ---- utilitários ----
+
+    /** Mão única: linhas pares só andam para leste, ímpares só para oeste. */
+    private boolean oneWayAllows(Position from, Direction d) {
+        if (!rules.has(Mutator.ONE_WAY)) {
+            return true;
+        }
+        return switch (d) {
+            case EAST -> from.y() % 2 == 0;
+            case WEST -> from.y() % 2 == 1;
+            default -> true;
+        };
+    }
+
+    /** Dá para andar de {@code from} na direção {@code d} (parede e mão única; ignora robôs)? */
+    private boolean canStep(Position from, Direction d) {
+        return floor.tileAt(from.step(d)).walkable() && oneWayAllows(from, d);
+    }
+
+    private int stockAt(Position shelf) {
+        return stock.get(stockKey.get(shelf));
+    }
 
     /** Mapa que guarda só as {@code size} entradas usadas mais recentemente. */
     private static <K, V> Map<K, V> lru(int size) {
@@ -585,7 +678,7 @@ public final class Simulation {
                 .map(r -> new RobotSnapshot(r.id, r.position.x(), r.position.y(), r.holding(), List.copyOf(r.cargo)))
                 .toList();
         List<Integer> delivered = orders.stream().filter(o -> o.deliveredAt != null).map(o -> o.index).toList();
-        List<Integer> stockNow = rules.limitedStock() ? shelfOrder.stream().map(stock::get).toList() : null;
+        List<Integer> stockNow = rules.limitedStock() ? shelfOrder.stream().map(this::stockAt).toList() : null;
         return new Frame(tick, robotStates, delivered, List.copyOf(tickEvents), stockNow);
     }
 
@@ -615,6 +708,8 @@ public final class Simulation {
         final List<String> cargo = new ArrayList<>();
         Vm vm;
         Vm.Paused pending;
+        /** Consertos que faltam para sair da pane (mutador Quebra); 0 = funcionando. */
+        int broken;
 
         Robot(int id, Position start) {
             this.id = id;
@@ -632,10 +727,13 @@ public final class Simulation {
         Integer deliveredAt;
         /** Robô que reservou o pedido com claim(i), ou nulo. */
         Integer claimedBy;
+        /** Unidades que ainda faltam entregar (pedido composto). */
+        int remaining;
 
         OrderState(int index, Scenario.Order order) {
             this.index = index;
             this.order = order;
+            this.remaining = order.quantity();
         }
     }
 

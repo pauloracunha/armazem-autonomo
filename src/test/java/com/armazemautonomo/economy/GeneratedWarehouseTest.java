@@ -75,6 +75,67 @@ class GeneratedWarehouseTest {
         assertThat(WarehouseBuilder.scenario(holdings, 7, 1).orders()).isNotEmpty();
     }
 
+    /** Casas alcançáveis a partir de {@code start} respeitando a mão única (ida ou, com reverse, volta). */
+    static Set<Position> reach(Floor floor, Position start, boolean reverse) {
+        Set<Position> seen = new HashSet<>(Set.of(start));
+        ArrayDeque<Position> queue = new ArrayDeque<>(Set.of(start));
+        while (!queue.isEmpty()) {
+            Position p = queue.poll();
+            for (Direction d : Direction.values()) {
+                Position next = p.step(d);
+                // na volta, o passo next→p precisa ser permitido
+                Position from = reverse ? next : p;
+                Direction step = reverse ? opposite(d) : d;
+                boolean allowed = switch (step) {
+                    case EAST -> from.y() % 2 == 0;
+                    case WEST -> from.y() % 2 == 1;
+                    default -> true;
+                };
+                if (allowed && floor.tileAt(next).walkable() && seen.add(next)) {
+                    queue.add(next);
+                }
+            }
+        }
+        return seen;
+    }
+
+    static Direction opposite(Direction d) {
+        return switch (d) {
+            case NORTH -> Direction.SOUTH;
+            case SOUTH -> Direction.NORTH;
+            case EAST -> Direction.WEST;
+            case WEST -> Direction.EAST;
+        };
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 4, 5, 6, 8, 12, 23})
+    void maoUnicaNaoIsolaNenhumaCasa(int sizeLevel) {
+        Set<String> owned = new HashSet<>(PAVILION);
+        if (sizeLevel < 3) {
+            owned.remove("galpao-3");
+        }
+        if (sizeLevel < 2) {
+            owned.remove("galpao-2");
+        }
+        var holdings = new WarehouseBuilder.Holdings(owned,
+                Map.of(UpgradeCatalog.WAREHOUSE_PLUS, Math.max(0, sizeLevel - 3)), 1);
+        Floor floor = WarehouseBuilder.floor(holdings);
+        assertThat(WarehouseBuilder.stats(holdings).sizeLevel()).isEqualTo(sizeLevel);
+        Position start = floor.robotStarts().getFirst();
+        Set<Position> walkable = new HashSet<>();
+        for (int y = 0; y < floor.height(); y++) {
+            for (int x = 0; x < floor.width(); x++) {
+                if (floor.tileAt(new Position(x, y)).walkable()) {
+                    walkable.add(new Position(x, y));
+                }
+            }
+        }
+        // ida e volta de/para toda casa: o grafo com mão única continua fortemente conexo
+        assertThat(reach(floor, start, false)).as("ida, nível %d", sizeLevel).containsAll(walkable);
+        assertThat(reach(floor, start, true)).as("volta, nível %d", sizeLevel).containsAll(walkable);
+    }
+
     @Test
     void cadaExpansaoTemMaisEstantes() {
         int previous = WarehouseBuilder.stats(expanded(0, 0)).shelves();
