@@ -15,7 +15,7 @@ const WALL_LOW = 5;      // mureta da frente (corte para não esconder robôs)
 const SHELF_OFFSET = 26; // altura da estante acima do piso
 const PAD = 10;
 
-export const ROBOT_COLORS = ["#f2b33d", "#57c1e8", "#e8655a", "#8fd16a"];
+export const ROBOT_COLORS = ["#f2b33d", "#57c1e8", "#e8655a", "#8fd16a", "#c38cf0", "#f08cc3", "#5fd6c4", "#e8e8e8"];
 const FLOOR_SHADES = ["#1d2025", "#24282e", "#2b3036", "#33383f", "#3d434b"];
 const STRIPE_LIT = ["#6b5415", "#9a7a1d", "#c9a12a", "#e8bd3a", "#f5cf55"];
 // cores das réguas: x (ciano) e y (rosa) — as mesmas da dica do mouse
@@ -608,16 +608,17 @@ export class Scene {
     ctx.drawImage(this.low, 0, 0, this.W, this.H, ox, oy, this.W * this.scale, this.H * this.scale);
   }
 
-  /** Maior fator inteiro que cabe no espaço disponível. */
+  /** Maior fator inteiro que cabe no espaço disponível; galpões gerados grandes encolhem para caber. */
   resize() {
     if (!this.canvas || !this.level) return;
     const box = this.canvas.parentElement;
     const dpr = window.devicePixelRatio || 1;
     const availW = box.clientWidth * dpr;
     const availH = box.clientHeight * dpr;
-    this.scale = Math.max(1, Math.floor(Math.min(availW / this.W, availH / this.H)));
-    this.canvas.width = this.W * this.scale;
-    this.canvas.height = this.H * this.scale;
+    const fit = Math.min(availW / this.W, availH / this.H);
+    this.scale = fit >= 1 ? Math.floor(fit) : fit;
+    this.canvas.width = Math.round(this.W * this.scale);
+    this.canvas.height = Math.round(this.H * this.scale);
     this.canvas.style.width = `${(this.W * this.scale) / dpr}px`;
     this.canvas.style.height = `${(this.H * this.scale) / dpr}px`;
   }

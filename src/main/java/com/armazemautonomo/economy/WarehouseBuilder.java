@@ -54,6 +54,67 @@ public final class WarehouseBuilder {
                     "#DRRRR........E#",
                     "################"));
 
+    /**
+     * Planta do nível {@code sizeLevel}: as três primeiras são desenhadas à mão; do 4 em diante são geradas,
+     * cada uma 4 colunas e 2 linhas maior que a anterior (20×12, 24×14, …), sem teto.
+     */
+    static List<String> plan(int sizeLevel) {
+        return sizeLevel <= PLANS.size() ? PLANS.get(sizeLevel - 1) : generated(sizeLevel - PLANS.size());
+    }
+
+    /**
+     * Galpão gerado da expansão {@code k} (k ≥ 1). Blocos de 2 estantes com 2 paredes embaixo, separados por
+     * corredores de 2 casas nas duas direções; a linha de cima guarda as vagas principais dos produtos e a de
+     * baixo, as docas e as vagas de robô. G: doca que todo galpão gerado tem.
+     */
+    static List<String> generated(int k) {
+        int width = 16 + 4 * k;
+        int height = 10 + 2 * k;
+        char[][] grid = new char[height][width];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                boolean border = x == 0 || y == 0 || x == width - 1 || y == height - 1;
+                grid[y][x] = border ? '#' : '.';
+            }
+        }
+        // estantes: colunas 3-4, 7-8, …; linhas em ciclos de 3 (estantes, paredes, corredor)
+        for (int y = 2; y <= height - 4; y++) {
+            for (int x = 1; x <= width - 2; x++) {
+                boolean rack = (x - 1) % 4 >= 2;
+                int phase = (y - 2) % 3;
+                if (rack && phase == 0) {
+                    grid[y][x] = 's';
+                } else if (rack && phase == 1 && y < height - 4) {
+                    grid[y][x] = '#';
+                }
+            }
+        }
+        // vagas principais dos produtos, como no pavilhão
+        int[] slots = {2, 5, 9, 12};
+        for (int i = 0; i < slots.length; i++) {
+            grid[1][slots[i]] = (char) ('1' + i);
+        }
+        grid[2][width - 2] = 'F';
+        int bottom = height - 2;
+        grid[bottom][1] = 'D';
+        grid[bottom][width - 2] = 'E';
+        int robotSlots = 4 + 2 * k;
+        for (int i = 0; i < robotSlots; i++) {
+            grid[bottom][2 + i] = 'R';
+        }
+        // uma doca a mais por expansão, espalhadas pela parede de baixo depois das vagas de robô
+        int start = 2 + robotSlots;
+        int span = width - 2 - start;
+        for (int j = 1; j <= k; j++) {
+            grid[bottom][start + j * span / (k + 1)] = 'G';
+        }
+        List<String> rows = new ArrayList<>();
+        for (char[] row : grid) {
+            rows.add(new String(row));
+        }
+        return rows;
+    }
+
     /** Itens na ordem das vagas de estante, com o valor base de cada entrega. */
     private static final List<Product> PRODUCTS = List.of(
             new Product("caixa", null, 10),
@@ -83,7 +144,7 @@ public final class WarehouseBuilder {
     public record Stats(int robots, int docks, int sizeLevel, int width, int height, List<String> items,
                         int maxTicks, int orders, int deadlineWindow, double valueMultiplier, Set<String> modules,
                         int shelves, int stockCapacity, int restockTicks, int carry, int latePercent,
-                        int expressPercent, int reputation, double payoutMultiplier) {
+                        int expressPercent, int reputation, double payoutMultiplier, int robotSlots) {
 
         /** Bônus sobre o faturamento do turno, em %, somando Marca forte e o nível do armazém. */
         public int payoutBonusPercent() {
@@ -120,10 +181,15 @@ public final class WarehouseBuilder {
     public static Stats stats(Holdings holdings) {
         Set<String> owned = holdings.owned();
         double reputation = Reputation.multiplier(holdings.reputation());
-        int robots = 1 + count(owned, "robo-2", "robo-3", "robo-4");
         int sizeLevel = 1 + count(owned, "galpao-2", "galpao-3");
-        List<String> plan = PLANS.get(sizeLevel - 1);
-        int docks = 1 + count(owned, "doca-2", "doca-3");
+        if (owned.contains("galpao-3")) {
+            sizeLevel += holdings.level(UpgradeCatalog.WAREHOUSE_PLUS);
+        }
+        List<String> plan = plan(sizeLevel);
+        int robotSlots = countChars(plan, 'R');
+        int robots = Math.min(robotSlots,
+                1 + count(owned, "robo-2", "robo-3", "robo-4") + holdings.level(UpgradeCatalog.ROBOT_PLUS));
+        int docks = 1 + count(owned, "doca-2", "doca-3") + countChars(plan, 'G');
         int carry = 1 + count(owned, "garra-2", "garra-3");
         int racks = count(owned, "estantes-1", "estantes-2");
         List<String> items = PRODUCTS.stream()
@@ -155,7 +221,8 @@ public final class WarehouseBuilder {
                 (owned.contains("estoque-2") ? BIG_STOCK : BASE_STOCK) + holdings.level(UpgradeCatalog.STOCK_PLUS),
                 owned.contains("reposicao") ? FAST_RESTOCK : BASE_RESTOCK,
                 carry, owned.contains("cliente-fiel") ? 75 : 50, owned.contains("frete-expresso") ? 100 : 50,
-                holdings.reputation(), (1 + 0.03 * holdings.level(UpgradeCatalog.VALUE_PLUS)) * reputation);
+                holdings.reputation(), (1 + 0.03 * holdings.level(UpgradeCatalog.VALUE_PLUS)) * reputation,
+                robotSlots);
     }
 
     /** A vaga {@code c} da planta vira estante com estas melhorias? */
@@ -170,8 +237,13 @@ public final class WarehouseBuilder {
     }
 
     public static Floor floor(Set<String> owned) {
-        Stats stats = stats(owned);
-        List<String> plan = PLANS.get(stats.sizeLevel() - 1);
+        return floor(Holdings.of(owned));
+    }
+
+    public static Floor floor(Holdings holdings) {
+        Set<String> owned = holdings.owned();
+        Stats stats = stats(holdings);
+        List<String> plan = plan(stats.sizeLevel());
         Map<Character, String> legend = new HashMap<>();
         List<String> rows = new ArrayList<>();
         List<String> items = stats.items();
@@ -192,10 +264,12 @@ public final class WarehouseBuilder {
                         // estantes extras repetem os produtos à venda, em rodízio
                         sb.append((char) ('a' + extraShelves++ % items.size()));
                     }
+                } else if (c == 'G') {
+                    sb.append('D');
                 } else if (c == 'E') {
-                    sb.append(stats.docks() > 1 ? 'D' : '.');
+                    sb.append(owned.contains("doca-2") ? 'D' : '.');
                 } else if (c == 'F') {
-                    sb.append(stats.docks() > 2 ? 'D' : '.');
+                    sb.append(owned.contains("doca-3") ? 'D' : '.');
                 } else if (c == 'R') {
                     sb.append(robotsPlaced++ < stats.robots() ? 'R' : '.');
                 } else {
@@ -252,7 +326,7 @@ public final class WarehouseBuilder {
         }
         var rules = new Scenario.Rules(null, false, true, stats.stockCapacity(), stats.restockTicks(), stats.carry(),
                 stats.latePercent(), stats.expressPercent(), true);
-        return new Scenario(floor(owned), orders, stats.maxTicks(), rules);
+        return new Scenario(floor(holdings), orders, stats.maxTicks(), rules);
     }
 
     /** Produtos mais novos (mais caros) aparecem com menos frequência. */
@@ -277,6 +351,10 @@ public final class WarehouseBuilder {
 
     private static int slots(List<String> plan) {
         return (int) String.join("", plan).chars().filter(c -> c >= '1' && c <= '4').count();
+    }
+
+    private static int countChars(List<String> plan, char c) {
+        return (int) String.join("", plan).chars().filter(ch -> ch == c).count();
     }
 
     private static int count(Set<String> owned, String... ids) {

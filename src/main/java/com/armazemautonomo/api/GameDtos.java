@@ -154,12 +154,12 @@ public final class GameDtos {
      * @param robots script próprio de cada robô, pelo id; opcional (nulo mantém os salvos)
      */
     public record ShiftRequest(@NotNull @Size(max = 20_000) String code,
-                               @Size(max = 8) List<@Size(max = 20_000) String> robots,
+                               @Size(max = PlayerService.MAX_ROBOT_SCRIPTS) List<@Size(max = 20_000) String> robots,
                                PlayerService.Mode mode) { }
 
     /** @param mode de qual modo é o código (padrão: turno livre) */
     public record CodeRequest(@NotNull @Size(max = 20_000) String code,
-                              @Size(max = 8) List<@Size(max = 20_000) String> robots,
+                              @Size(max = PlayerService.MAX_ROBOT_SCRIPTS) List<@Size(max = 20_000) String> robots,
                               PlayerService.Mode mode) { }
 
     /** Meta opcional do turno livre. */
