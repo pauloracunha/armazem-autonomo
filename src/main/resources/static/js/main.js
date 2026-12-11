@@ -573,7 +573,7 @@ function renderShop() {
       <small>${c.done || c.current ? novelty(c.unlocks) : ""}</small>
     </li>`).join("");
   $("history").innerHTML = p.history.length
-    ? p.history.map((h) => `<li><span>T${pad(h.number, 2)}</span><b>+${money(h.earnings)}</b>
+    ? p.history.map((h) => `<li><span>T${pad(h.number, 2)}${h.grade ? ` <i class="grade-mini grade-${h.grade}">${h.grade}</i>` : ""}</span><b>+${money(h.earnings)}</b>
         <small>${h.delivered}/${h.totalOrders}${h.goal ? " · ★ meta" : ""}${h.status === "RUNTIME_ERROR" ? " · pane" : ""}</small></li>`).join("")
     : `<li class="dim">Nenhum turno ainda.</li>`;
 
@@ -673,6 +673,8 @@ function briefing() {
     <ul class="bonus-list">
       <li><b class="express">EXPRESSA</b> entregue até a metade do prazo: <b>+${s.expressPercent}%</b></li>
       <li><b>⚡ URGENTE</b> metade do prazo, valor em dobro</li>
+      <li><b class="combo">COMBO</b> cada entrega seguida sem batida paga <b>+10%</b> a mais, até <b>×2</b>; qualquer batida zera</li>
+      <li><b class="golden">★ DOURADO</b> pedido raro que vale <b>10×</b></li>
       <li><b>TURNO COMPLETO</b> tudo entregue antes do fim: <b>+$1</b> a cada 2 ticks que sobrarem</li>
     </ul>
     ${p.nextGoal ? `<p class="goal">🎯 Meta: ${escapeHtml(p.nextGoal.text)} <b>+${money(p.nextGoal.reward)}</b></p>` : ""}
@@ -809,10 +811,12 @@ function showOutcome() {
   const newlyBuyable = p.upgrades.filter((u) => !u.owned && u.available && u.affordable && u.cost > before);
   const sum = (type) => r.frames.reduce((n, f) => n + f.events.filter((e) => e.type === type)
     .reduce((m, e) => m + (e.amount ?? 0), 0), 0);
-  const parts = [["Entregas", sum("DELIVER")], ["Expressas", sum("EXPRESS")], ["Turno completo", sum("BONUS")],
+  const parts = [["Entregas", sum("DELIVER")], ["Expressas", sum("EXPRESS")], ["Combo", sum("COMBO")],
+    ["Turno completo", sum("BONUS")],
     [`Bônus +${bonusPercent(p.stats)}%`, shift.bonus], ["Meta", shift.goal?.achieved ? shift.goal.reward : 0]]
     .filter(([, v], i) => i === 0 || v > 0);
   const levelUp = shift.level > shift.levelBefore;
+  const golden = r.frames.reduce((n, f) => n + f.events.filter((e) => e.type === "GOLDEN").length, 0);
   const traffic = trafficReport(r.frames);
   const fastest = r.delivered === r.totalOrders && !crashedRun(r) && previous.bestTicks != null && r.ticks < previous.bestTicks;
   renderGoal(shift.goal, shift.goal?.achieved);
@@ -828,8 +832,11 @@ function showOutcome() {
     <h2 class="modal-title big ${crashed ? "error" : shift.earnings > 0 ? "win" : "fail"}">
       ${crashed ? "PANE NO ROBÔ" : shift.earnings > 0 ? "TURNO ENCERRADO" : "NENHUMA ENTREGA"}</h2>
     ${crashed ? `<p class="brief-text mono">Robô ${r.error.robot} · ${r.error.scope === "ROBOT" ? `aba R${r.error.robot}` : "aba Comum"}, linha ${r.error.line}: ${escapeHtml(r.error.message)}</p>` : ""}
+    ${shift.grade ? `<div class="grade grade-${shift.grade}" title="${Math.round(shift.score * 100)}% dos pontos: no prazo, atrasadas e expressas">${shift.grade}</div>` : ""}
     <div class="payout"><span>FATURAMENTO</span><b data-count="${shift.earnings}" data-prefix="+$">+$0</b></div>
+    ${recordLine(shift)}
     <p class="breakdown">${parts.map(([k, v]) => `${k} <b>${money(v)}</b>`).join(" · ")}</p>
+    ${golden ? `<p class="golden-line">★ ${golden > 1 ? `${golden} PEDIDOS DOURADOS ENTREGUES` : "PEDIDO DOURADO ENTREGUE"} ★</p>` : ""}
     ${shift.goal ? `<p class="goal ${shift.goal.achieved ? "met" : "missed"}">${shift.goal.achieved ? "✓ META CUMPRIDA" : "✗ Meta"}:
       ${escapeHtml(shift.goal.text)} <b>+${money(shift.goal.reward)}</b></p>` : ""}
     ${fastest ? `<p class="record">NOVO RECORDE: turno completo em ${r.ticks} ticks!</p>` : ""}
@@ -858,6 +865,15 @@ function showOutcome() {
 }
 
 const crashedRun = (r) => r.status === "RUNTIME_ERROR";
+
+/** Comparação do faturamento com o melhor turno anterior. */
+function recordLine(shift) {
+  if (!shift.previousBest) return "";
+  const diff = shift.earnings - shift.previousBest;
+  if (diff > 0) return `<p class="record">NOVO RECORDE! +${money(diff)} sobre o melhor turno</p>`;
+  const pct = Math.round((100 * shift.earnings) / shift.previousBest);
+  return `<p class="vs-best">${pct}% do melhor turno (${money(shift.previousBest)})</p>`;
+}
 
 function animateCounts() {
   $("modal-body").querySelectorAll("[data-count]").forEach((el) => {
@@ -920,6 +936,14 @@ async function run() {
     state.level = levelFrom(body.floor, body.orders, body.maxTicks);
     let total = 0;
     state.cash = body.result.frames.map((f) => (total += f.events.reduce((sum, e) => sum + (e.amount ?? 0), 0)));
+    // multiplicador do combo em cada quadro: sobe a cada entrega, zera numa batida
+    let combo = 1;
+    state.combo = body.result.frames.map((f) => {
+      if (f.events.some((e) => e.type === "BUMP" || e.type === "BLOCKED")) combo = 1;
+      const last = f.events.filter((e) => e.type === "COMBO").at(-1);
+      if (last) combo = Number(last.detail);
+      return combo;
+    });
     scene.setLevel(state.level);
     scene.setFrames(body.result.frames);
     $("btn-heat").disabled = !scene.collisions.length;
@@ -998,6 +1022,9 @@ function updateHud(force = false) {
   const contract = state.mode === "CONTRACT" && (state.shift?.mode ?? "CONTRACT") === "CONTRACT" && state.player.contract;
   $("hud-cash").textContent = contract ? money((state.playedContract ?? state.player.contract).reward) : money(state.cash[index] ?? 0);
   $("hud-delivered").textContent = `${delivered.size}/${orders.length} entregues`;
+  const combo = f && !contract ? state.combo?.[index] ?? 1 : 1;
+  $("hud-combo").hidden = combo <= 1;
+  $("hud-combo").textContent = `COMBO ×${combo.toLocaleString("pt-BR", { minimumFractionDigits: 1 })}`;
 
   // sem replay: prévia dos primeiros pedidos do turno; no replay: os que já chegaram e faltam entregar
   const visible = orders
@@ -1007,8 +1034,9 @@ function updateHud(force = false) {
   const hidden = (f ? orders.filter((o, i) => o.arrival <= tick && !delivered.has(i)).length : orders.length) - visible.length;
   $("hud-orders").innerHTML = visible.map((o) => {
     const late = f && o.value && tick > o.deadline;
-    return `<li class="${late ? "late" : ""}${o.urgent ? " urgent" : ""}" ${o.urgent ? 'title="Urgente: metade do prazo, valor em dobro"' : ""}>
-      ${icon(o.item)}<span>${o.urgent ? "⚡" : ""}${escapeHtml(o.item)}</span>
+    const tip = o.golden ? 'title="Pedido dourado: vale 10 vezes mais"' : o.urgent ? 'title="Urgente: metade do prazo, valor em dobro"' : "";
+    return `<li class="${late ? "late" : ""}${o.urgent ? " urgent" : ""}${o.golden ? " golden" : ""}" ${tip}>
+      ${icon(o.item)}<span>${o.golden ? "★" : ""}${o.urgent ? "⚡" : ""}${escapeHtml(o.item)}</span>
       <small>${o.value ? `${f ? `≤${o.deadline}` : `t${o.arrival}`} · $${o.value}` : f ? "" : `chega t${o.arrival}`}</small></li>`;
   }).join("") + (hidden > 0 ? `<li class="more">+${hidden}</li>` : "")
     + (f && !visible.length ? `<li class="more">fila vazia</li>` : "");
@@ -1074,7 +1102,10 @@ function loop(now) {
 
 function frameSound(frame, previous) {
   const types = new Set(frame.events.map((e) => e.type));
-  if (types.has("DELIVER")) sfx.deliver();
+  const combo = frame.events.filter((e) => e.type === "COMBO").at(-1);
+  if (types.has("GOLDEN")) sfx.golden();
+  else if (combo) sfx.combo(Number(combo.detail));
+  else if (types.has("DELIVER")) sfx.deliver();
   else if (types.has("BUMP") || types.has("BLOCKED")) sfx.bump();
   else if (types.has("PICK")) sfx.pick();
   else if (SPEEDS[state.speed].tps <= 10 && frame.robots.some((r, i) => r.x !== previous.robots[i].x || r.y !== previous.robots[i].y)) sfx.step();

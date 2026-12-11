@@ -148,12 +148,15 @@ class GameControllerTest {
                     .andExpect(jsonPath("$.goal.reward", greaterThan(0)))
                     .andExpect(jsonPath("$.xp", greaterThan(0)))
                     .andExpect(jsonPath("$.bonus").value(0))
-                    .andExpect(jsonPath("$.level").value(1));
+                    .andExpect(jsonPath("$.level").value(1))
+                    .andExpect(jsonPath("$.grade").isString())
+                    .andExpect(jsonPath("$.orders[0].golden").isBoolean());
         }
         mvc.perform(get("/api/players/me").header("X-Player-Token", token))
                 .andExpect(jsonPath("$.reputation.level").value(1))
                 .andExpect(jsonPath("$.reputation.xp", greaterThan(0)))
-                .andExpect(jsonPath("$.reputation.nextLevel").value(100));
+                .andExpect(jsonPath("$.reputation.nextLevel").value(100))
+                .andExpect(jsonPath("$.history[0].grade").isString());
 
         mvc.perform(post("/api/players/me/upgrades/robo-2").header("X-Player-Token", token))
                 .andExpect(status().isConflict())

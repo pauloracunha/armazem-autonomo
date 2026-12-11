@@ -42,11 +42,7 @@ public final class Reputation {
 
     /** XP ganho num turno: 1 por entrega, +1 se no prazo, +1 se expressa. */
     public static long xpOf(RunResult result) {
-        long express = result.frames().stream()
-                .flatMap(f -> f.events().stream())
-                .filter(e -> e.type() == RunResult.EventType.EXPRESS)
-                .count();
-        return result.delivered() + result.onTime() + express;
+        return result.delivered() + result.onTime() + result.count(RunResult.EventType.EXPRESS);
     }
 
     /** Multiplicador do nível sobre pedidos e faturamento. */

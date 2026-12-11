@@ -46,13 +46,13 @@ public final class GameDtos {
     }
 
     /** @param urgent prazo bem mais curto que o normal do turno (e valor dobrado) */
-    public record OrderView(String item, int arrival, int deadline, int value, boolean urgent) {
+    public record OrderView(String item, int arrival, int deadline, int value, boolean urgent, boolean golden) {
 
         static List<OrderView> of(Scenario scenario) {
             int normal = scenario.orders().stream().mapToInt(o -> o.deadline() - o.arrival()).max().orElse(0);
             return scenario.orders().stream()
                     .map(o -> new OrderView(o.item(), o.arrival(), o.deadline(), o.value(),
-                            o.deadline() - o.arrival() < normal * 3 / 4))
+                            o.deadline() - o.arrival() < normal * 3 / 4, o.golden()))
                     .toList();
         }
     }
@@ -99,11 +99,11 @@ public final class GameDtos {
     }
 
     public record HistoryEntry(int number, String status, long earnings, int delivered, int onTime, int totalOrders,
-                               int ticks, boolean goal, Instant at) {
+                               int ticks, boolean goal, String grade, Instant at) {
 
         static HistoryEntry of(ShiftRecord r) {
             return new HistoryEntry(r.getNumber(), r.getStatus(), r.getEarnings(), r.getDelivered(), r.getOnTime(),
-                    r.getTotalOrders(), r.getTicks(), r.isGoalAchieved(), r.getCreatedAt());
+                    r.getTotalOrders(), r.getTicks(), r.isGoalAchieved(), r.getGrade(), r.getCreatedAt());
         }
     }
 
@@ -177,9 +177,12 @@ public final class GameDtos {
     /**
      * @param bonus   parte de {@code earnings} que veio de Marca forte e do nível do armazém
      * @param xp      experiência ganha; {@code levelBefore}/{@code level}: nível do armazém antes e depois
+     * @param grade   nota do turno livre (S, A, B, C; nula no contrato)
+     * @param score   fração dos pontos possíveis que deu a nota (0 a 1)
+     * @param previousBest recorde de faturamento antes deste turno (0 se nenhum)
      */
     public record ShiftResponse(PlayerService.Mode mode, int number, String contract, boolean completed,
                                 long earnings, long balance, FloorView floor, List<OrderView> orders,
                                 int maxTicks, RunResult result, GoalView goal, long bonus, long xp,
-                                int levelBefore, int level) { }
+                                int levelBefore, int level, String grade, double score, long previousBest) { }
 }

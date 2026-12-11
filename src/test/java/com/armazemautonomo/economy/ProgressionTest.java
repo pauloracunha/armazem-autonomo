@@ -74,6 +74,46 @@ class ProgressionTest {
     }
 
     @Test
+    void pedidosDouradosSaoRarosEValemDezVezes() {
+        int golden = 0;
+        int total = 0;
+        for (int shift = 1; shift <= 400; shift++) {
+            var scenario = WarehouseBuilder.scenario(OWNED, 7, shift);
+            assertThat(scenario.rules().combo()).isTrue();
+            for (var order : scenario.orders()) {
+                total++;
+                if (order.golden()) {
+                    golden++;
+                    assertThat(order.value() % WarehouseBuilder.GOLDEN_MULTIPLIER).isZero();
+                }
+            }
+        }
+        assertThat((double) golden / total).isBetween(0.01, 0.03);
+        assertThat(WarehouseBuilder.scenario(OWNED, 7, 9).orders())
+                .isEqualTo(WarehouseBuilder.scenario(OWNED, 7, 9).orders());
+    }
+
+    private static RunResult result(int delivered, int onTime, int total, int express) {
+        var events = java.util.stream.IntStream.range(0, express)
+                .mapToObj(i -> new RunResult.Event(0, RunResult.EventType.EXPRESS, "caixa", 5)).toList();
+        var frame = new RunResult.Frame(3, List.of(), List.of(), events, null);
+        return new RunResult(RunResult.Status.FINISHED, "", null, 10, 0, 0, delivered, onTime, total, 0,
+                List.of(frame), List.of());
+    }
+
+    @Test
+    void notaDoTurno() {
+        assertThat(ShiftGrade.of(result(10, 10, 10, 10))).isEqualTo(ShiftGrade.S);
+        assertThat(ShiftGrade.of(result(10, 10, 10, 7))).isEqualTo(ShiftGrade.S);
+        // quase perfeito, mas faltou um pedido: S exige todos
+        assertThat(ShiftGrade.of(result(9, 9, 10, 9))).isEqualTo(ShiftGrade.A);
+        assertThat(ShiftGrade.of(result(10, 10, 10, 2))).isEqualTo(ShiftGrade.A);
+        assertThat(ShiftGrade.of(result(8, 6, 10, 0))).isEqualTo(ShiftGrade.B);
+        assertThat(ShiftGrade.of(result(3, 3, 10, 0))).isEqualTo(ShiftGrade.C);
+        assertThat(ShiftGrade.of(result(0, 0, 0, 0))).isEqualTo(ShiftGrade.C);
+    }
+
+    @Test
     void xpPorEntregaPrazoEExpressa() {
         var express = new RunResult.Event(0, RunResult.EventType.EXPRESS, "caixa", 5);
         var deliver = new RunResult.Event(0, RunResult.EventType.DELIVER, "caixa", 10);

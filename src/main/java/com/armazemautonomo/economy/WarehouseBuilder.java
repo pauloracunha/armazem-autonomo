@@ -209,6 +209,9 @@ public final class WarehouseBuilder {
 
     /** Chance de um pedido ser urgente: metade do prazo, o dobro do valor. */
     static final double URGENT_CHANCE = 0.15;
+    /** Chance de um pedido ser dourado, e quanto ele vale a mais. */
+    static final double GOLDEN_CHANCE = 0.02;
+    static final int GOLDEN_MULTIPLIER = 10;
 
     /**
      * O turno de número {@code shift} para este jogador. Cada turno é diferente: quantidade de pedidos
@@ -231,6 +234,8 @@ public final class WarehouseBuilder {
         }
         arrivals.sort(null);
         List<Scenario.Order> orders = new ArrayList<>();
+        // sorteio próprio: os dourados não mudam a sequência dos demais pedidos
+        Random gold = new Random(playerSeed * 131 + shift * 7L + 3);
         for (int arrival : arrivals) {
             Product product = pick(random, stats.items());
             int value = (int) Math.round(product.value() * stats.valueMultiplier());
@@ -239,10 +244,14 @@ public final class WarehouseBuilder {
                 value *= 2;
                 window /= 2;
             }
-            orders.add(new Scenario.Order(product.item(), arrival, arrival + window, value));
+            boolean golden = gold.nextDouble() < GOLDEN_CHANCE;
+            if (golden) {
+                value *= GOLDEN_MULTIPLIER;
+            }
+            orders.add(new Scenario.Order(product.item(), arrival, arrival + window, value, golden));
         }
         var rules = new Scenario.Rules(null, false, true, stats.stockCapacity(), stats.restockTicks(), stats.carry(),
-                stats.latePercent(), stats.expressPercent());
+                stats.latePercent(), stats.expressPercent(), true);
         return new Scenario(floor(owned), orders, stats.maxTicks(), rules);
     }
 

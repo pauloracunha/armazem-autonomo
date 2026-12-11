@@ -19,9 +19,10 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
      * @param carryCapacity  quantos itens um robô carrega ao mesmo tempo
      * @param latePercent    quanto do valor uma entrega atrasada paga
      * @param expressPercent bônus de entrega expressa, em % do valor
+     * @param combo          entregas seguidas sem batida pagam um bônus crescente (turno livre)
      */
     public record Rules(String startHolding, boolean autoDeliver, boolean earlyBonus, int stockCapacity,
-                        int restockTicks, int carryCapacity, int latePercent, int expressPercent) {
+                        int restockTicks, int carryCapacity, int latePercent, int expressPercent, boolean combo) {
         public static final Rules NORMAL = new Rules(null, false, false);
         public static final Rules SHIFT = new Rules(null, false, true);
 
@@ -31,6 +32,12 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
 
         public Rules(String startHolding, boolean autoDeliver, boolean earlyBonus) {
             this(startHolding, autoDeliver, earlyBonus, 0, 0, 1, 50, 50);
+        }
+
+        public Rules(String startHolding, boolean autoDeliver, boolean earlyBonus, int stockCapacity,
+                     int restockTicks, int carryCapacity, int latePercent, int expressPercent) {
+            this(startHolding, autoDeliver, earlyBonus, stockCapacity, restockTicks, carryCapacity, latePercent,
+                    expressPercent, false);
         }
 
         public Rules {
@@ -44,6 +51,15 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
         }
     }
 
+    /** Combo: cada entrega seguida sem batida soma este tanto ao multiplicador, até {@link #COMBO_MAX}. */
+    public static final double COMBO_STEP = 0.1;
+    public static final double COMBO_MAX = 2.0;
+
+    /** Multiplicador da {@code streak}-ésima entrega seguida (a primeira é 1,0×). */
+    public static double comboMultiplier(int streak) {
+        return Math.min(COMBO_MAX, 1 + COMBO_STEP * (streak - 1));
+    }
+
     /** Bônus de turno completo: $1 a cada tantos ticks que sobraram. */
     public static final int EARLY_BONUS_TICKS = 2;
 
@@ -55,8 +71,13 @@ public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rule
      * @param arrival  tick em que o pedido aparece para os robôs
      * @param deadline último tick para entregar com valor cheio; depois disso paga uma parte (regras)
      * @param value    valor pago pela entrega no prazo
+     * @param golden   pedido dourado: raro, já vem com o valor multiplicado
      */
-    public record Order(String item, int arrival, int deadline, int value) {
+    public record Order(String item, int arrival, int deadline, int value, boolean golden) {
+
+        public Order(String item, int arrival, int deadline, int value) {
+            this(item, arrival, deadline, value, false);
+        }
 
         /** No prazo paga o valor cheio; atrasado, {@code latePercent}% dele. */
         public int payment(int deliveredAt, int latePercent) {

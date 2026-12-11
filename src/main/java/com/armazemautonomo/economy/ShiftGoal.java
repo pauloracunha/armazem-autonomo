@@ -19,7 +19,8 @@ public record ShiftGoal(Kind kind, String text, long reward, int target) {
     public static ShiftGoal forShift(Scenario scenario, long playerSeed, int shift) {
         Random random = new Random(playerSeed * 977 + shift * 13L + 5);
         int total = scenario.orders().size();
-        long reward = Math.max(10, Math.round(scenario.orders().stream().mapToInt(Scenario.Order::value).sum() * 0.25));
+        long reward = Math.max(10, Math.round(scenario.orders().stream()
+                .mapToInt(o -> o.golden() ? o.value() / WarehouseBuilder.GOLDEN_MULTIPLIER : o.value()).sum() * 0.25));
         Kind kind = Kind.values()[random.nextInt(Kind.values().length)];
         return switch (kind) {
             case ALL_BY_TICK -> {
