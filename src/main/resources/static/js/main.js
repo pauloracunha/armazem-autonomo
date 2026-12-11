@@ -57,6 +57,8 @@ let saveTimer = 0;
  * Contratos e turno livre têm mapas diferentes, então cada modo tem o seu conjunto de abas.
  */
 const editorSets = { CONTRACT: { common: null, robots: [] }, FREE: { common: null, robots: [] } };
+// o desafio do dia roda o mesmo código do turno livre
+editorSets.DAILY = editorSets.FREE;
 let editors = editorSets.CONTRACT;
 const robotColor = (id) => ROBOT_COLORS[id % ROBOT_COLORS.length];
 
@@ -128,6 +130,7 @@ const isBlank = (code) => !code.replace(/\/\/.*$/gm, "").trim();
 
 /** Quantos robôs o modo atual usa: o contrato tem o seu cenário; o turno livre, o armazém comprado. */
 function robotsInMode(p = state.player) {
+  if (state.mode === "DAILY") return p.daily.stats.robots;
   return state.mode === "CONTRACT" && p.contract ? p.contract.floor.robots.length : p.stats.robots;
 }
 
@@ -225,7 +228,7 @@ async function ensurePlayer() {
 function applyPlayer(p) {
   state.player = p;
   // modo válido: contrato enquanto houver; turno livre só depois de liberado
-  if (!state.mode || (state.mode === "CONTRACT" && !p.contract) || (state.mode === "FREE" && !p.freeShifts)) {
+  if (!state.mode || (state.mode === "CONTRACT" && !p.contract) || (state.mode !== "CONTRACT" && !p.freeShifts)) {
     state.mode = p.contract ? "CONTRACT" : "FREE";
   }
   $("money").textContent = compact(p.money);
@@ -257,13 +260,16 @@ function renderReputation(r) {
 function updateTopBar() {
   const p = state.player;
   const contract = state.mode === "CONTRACT" && p.contract;
-  $("top-kind").textContent = contract ? "CONTRATO" : "TURNO";
+  const daily = state.mode === "DAILY" && p.daily;
+  $("top-kind").textContent = contract ? "CONTRATO" : daily ? "DESAFIO" : "TURNO";
   // com o resultado de um turno na tela, mostra o número dele (o próximo só depois de "Próximo turno")
   const shown = state.shift?.mode === "FREE" ? state.shift.number : p.nextShift;
-  $("top-shift").textContent = pad(contract ? p.contract.number : shown, 2);
+  $("top-shift").textContent = daily ? dayLabel(daily.day) : pad(contract ? p.contract.number : shown, 2);
   $("top-title").textContent = contract
     ? p.contract.title
-    : `Galpão ${p.stats.width}×${p.stats.height} · ${plural(p.stats.robots, "robô", "robôs")}`;
+    : daily
+      ? `Desafio do dia · ${plural(daily.stats.robots, "robô", "robôs")}${daily.mutator ? ` · ${daily.mutator.name}` : ""}`
+      : `Galpão ${p.stats.width}×${p.stats.height} · ${plural(p.stats.robots, "robô", "robôs")}`;
   $("mode-switch").hidden = !p.freeShifts || state.screen !== "game";
   $("mode-switch").querySelectorAll("[data-mode]").forEach((b) => {
     const disabled = b.dataset.mode === "CONTRACT" && !p.contract;
@@ -467,15 +473,23 @@ function show(name) {
 async function route() {
   const hash = location.hash;
   if (hash === "#melhorias" || hash === "#turno") {
+    let away = null;
     try {
       await ensurePlayer();
+      // ao abrir o jogo, paga os turnos que rodaram enquanto o jogador esteve fora
+      if (!state.awayChecked) {
+        state.awayChecked = true;
+        away = await collectAway();
+      }
     } catch (err) {
       showTitle();
       connectionError(err);
       return;
     }
-    if (hash === "#melhorias") showShop();
-    else openShift();
+    if (hash === "#melhorias") {
+      showShop();
+      if (away) awayDialog(away);
+    } else openShift(away);
   } else {
     showTitle();
   }
@@ -505,7 +519,9 @@ function loadPreview() {
   state.cash = [];
   state.level = state.mode === "CONTRACT" && p.contract
     ? levelFrom(p.contract.floor, p.contract.orders, p.contract.maxTicks)
-    : levelFrom(p.floor, p.nextOrders, p.stats.maxTicks);
+    : state.mode === "DAILY"
+      ? levelFrom(p.daily.floor, p.daily.orders, p.daily.maxTicks)
+      : levelFrom(p.floor, p.nextOrders, p.stats.maxTicks);
   state.playhead = 0;
   state.playing = false;
   state.lastFrame = 0;
@@ -518,17 +534,18 @@ function loadPreview() {
   state.logs = null;
   renderConsole(null);
   const contract = state.mode === "CONTRACT" && p.contract;
-  $("hud-cash-label").textContent = contract ? "RECOMPENSA" : "CAIXA DO TURNO";
+  const daily = state.mode === "DAILY";
+  $("hud-cash-label").textContent = contract ? "RECOMPENSA" : daily ? "DESAFIO DO DIA" : "CAIXA DO TURNO";
   updateTopBar();
-  renderGoal(contract ? null : p.nextGoal);
+  renderGoal(contract || daily ? null : p.nextGoal);
   $("btn-heat").disabled = true;
-  $("btn-run").firstChild.textContent = contract ? "▶ EXECUTAR " : "▶ EXECUTAR TURNO ";
+  $("btn-run").firstChild.textContent = contract ? "▶ EXECUTAR " : daily ? "▶ JOGAR DESAFIO " : "▶ EXECUTAR TURNO ";
   selectTab(state.tab, false);
   updateTransport();
   updateHud(true);
 }
 
-function openShift() {
+function openShift(away) {
   show("game");
   if (!state.result) loadPreview();
   else {
@@ -537,8 +554,141 @@ function openShift() {
   }
   if (!state.briefed) {
     state.briefed = true;
-    briefing();
+    if (away) awayDialog(away, briefing);
+    else briefing();
+  } else if (away) {
+    awayDialog(away);
   }
+}
+
+// ================================================================ turnos automáticos (fora do jogo)
+
+/** Recebe os turnos que o armazém rodou sozinho; devolve o relatório se houve algum. */
+async function collectAway() {
+  if (!state.player?.freeShifts) return null;
+  const { ok, body } = await playerApi("/me/away", { method: "POST" });
+  if (!ok || !body.shifts) return null;
+  const me = await playerApi("/me");
+  if (me.ok) applyPlayer(me.body);
+  return body;
+}
+
+function awayDialog(r, then) {
+  const hours = Math.floor(r.minutes / 60);
+  const time = hours ? `${hours} h ${pad(r.minutes % 60, 2)} min` : `${r.minutes} min`;
+  if (r.earnings > 0) sfx.win();
+  openModal(`
+    <p class="kicker">ENQUANTO VOCÊ ESTEVE FORA · ${time}</p>
+    <h2 class="modal-title big ${r.earnings > 0 ? "win" : "fail"}">+${money(r.earnings)}</h2>
+    <p class="brief-text">O armazém rodou <b>${plural(r.shifts, "turno", "turnos")}</b> sozinho com o seu código salvo do turno livre,
+      pagando metade: <b>${money(r.perShift)}</b> por turno, sem meta nem XP.
+      Um turno a cada 10 min fora, até 8 h${r.minutes > 480 ? " (o resto do tempo não conta)" : ""}.</p>
+    ${r.problem ? `<p class="brief-text mono">O código salvo não compila: ${escapeHtml(r.problem)}</p>` : ""}
+    <p class="hint">Código melhor rende mais enquanto você está fora.</p>
+    <div class="modal-actions"><button class="pbtn primary" data-action="ok">Bora trabalhar ▶</button></div>`,
+  { ok: () => then?.() }, r.earnings > 0 ? "win" : "");
+  if (r.earnings > 0) animateCounts();
+}
+
+// ================================================================ desafio do dia
+
+const dayLabel = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+function rankingHtml(d) {
+  if (!d.top.length) return `<p class="dim">Ninguém jogou hoje ainda. Seja o primeiro!</p>`;
+  const mine = d.top.some((e) => e.you);
+  return `<ol class="ranking">${d.top.map((e) => `
+    <li class="${e.you ? "you" : ""}"><span>#${e.rank}</span><b>${e.you ? "Você" : escapeHtml(e.name)}</b>
+      <em>${money(e.earnings)}</em><small>${e.delivered}/${e.totalOrders} · ${e.ticks} ticks · ${e.codeSize} tokens</small></li>`).join("")}
+    ${!mine && d.rank ? `<li class="you"><span>#${d.rank}</span><b>Você</b><em>${money(d.best)}</em><small></small></li>` : ""}
+  </ol>
+  <p class="dim">${plural(d.players, "jogador", "jogadores")} hoje · desempate: menos ticks, depois menos tokens</p>`;
+}
+
+function dailyBriefing() {
+  const p = state.player;
+  const d = p.daily;
+  const s = d.stats;
+  openModal(`
+    <p class="kicker">DESAFIO DO DIA · ${dayLabel(d.day)}</p>
+    <h2 class="modal-title">Galpão ${s.width}×${s.height} · ${plural(s.robots, "robô", "robôs")}</h2>
+    <p class="brief-text">Hoje todo mundo joga <b>o mesmo galpão e os mesmos pedidos</b>, com o código do turno livre
+      (as abas são as mesmas; aba vazia roda só o Comum). Melhorias, nível e prestígio não contam: só o código.
+      Todos os módulos estão instalados e cada robô carrega ${s.carry} itens.
+      Vale o seu melhor resultado do dia, e <b>superar o seu recorde paga a diferença</b>.</p>
+    <ul class="bonus-list">
+      ${d.mutator ? `<li><b class="mut">${escapeHtml(d.mutator.name.toUpperCase())}</b> ${escapeHtml(d.mutator.description)}</li>`
+        : "<li>Hoje sem mutador.</li>"}
+    </ul>
+    <ul class="brief-facts">
+      <li><b>${s.robots}</b> robôs</li>
+      <li><b>${d.orders.length}</b> pedidos</li>
+      <li><b>${d.maxTicks}</b> ticks</li>
+      <li>seu melhor <b>${d.best == null ? "—" : money(d.best)}</b>${d.rank ? ` · #${d.rank}` : ""}</li>
+    </ul>
+    <div class="item-legend">
+      <span class="hud-label">PRODUTOS</span>
+      ${s.items.map((it) => `<span class="legend-item">${icon(it)} ${escapeHtml(it)} <small>${itemSymbol(it).name}</small></span>`).join("")}
+    </div>
+    <span class="hud-label">RANKING DE HOJE</span>
+    ${rankingHtml(d)}
+    <div class="modal-actions">
+      <button class="pbtn" data-action="manual">? Manual</button>
+      <button class="pbtn primary" data-action="go">Encarar o desafio ▶</button>
+    </div>`, {
+    go: () => {
+      sfx.start();
+      currentEditor().textarea.focus();
+    },
+    manual: () => $("manual").showModal(),
+  }, "briefing");
+}
+
+function medalLines(medals) {
+  return (medals ?? []).map((m) => `<p class="medal-line">🏅 MEDALHA: <b>${escapeHtml(m.name)}</b> · ${escapeHtml(m.description)} <small>+250 XP</small></p>`).join("");
+}
+
+function dailyOutcome(r, shift) {
+  const p = state.player;
+  const crashed = r.status === "RUNTIME_ERROR";
+  const late = r.delivered - r.onTime;
+  const record = shift.earnings > 0;
+  if (crashed) sfx.error();
+  else if (record) sfx.win();
+  else if (r.delivered > 0) sfx.click();
+  else sfx.fail();
+  if (shift.medals?.length) setTimeout(() => sfx.star(3), 600);
+  const pct = shift.previousBest ? Math.round((100 * r.earnings) / shift.previousBest) : 0;
+  openModal(`
+    <p class="kicker">DESAFIO DO DIA · ${dayLabel(p.daily.day)} · ${escapeHtml(r.message)}</p>
+    <h2 class="modal-title big ${crashed ? "error" : r.delivered ? "win" : "fail"}">
+      ${crashed ? "PANE NO ROBÔ" : r.delivered ? "DESAFIO ENCERRADO" : "NENHUMA ENTREGA"}</h2>
+    ${crashed ? `<p class="brief-text mono">Robô ${r.error.robot} · ${r.error.scope === "ROBOT" ? `aba R${r.error.robot}` : "aba Comum"}, linha ${r.error.line}: ${escapeHtml(r.error.message)}</p>` : ""}
+    ${shift.grade ? `<div class="grade grade-${shift.grade}" title="${Math.round(shift.score * 100)}% dos pontos">${shift.grade}</div>` : ""}
+    <div class="payout"><span>FATURAMENTO</span><b data-count="${r.earnings}" data-prefix="$">$0</b></div>
+    ${record ? `<p class="record">${shift.previousBest ? "NOVO RECORDE DO DIA!" : "PRIMEIRO RESULTADO DO DIA!"} +${money(shift.earnings)} na conta</p>`
+      : shift.previousBest ? `<p class="vs-best">${pct}% do seu melhor de hoje (${money(shift.previousBest)}): nada muda no ranking</p>` : ""}
+    ${shift.rank ? `<p class="record">#${shift.rank} no ranking de hoje</p>` : ""}
+    ${medalLines(shift.medals)}
+    <div class="score-grid">
+      <div class="${r.delivered === r.totalOrders ? "met" : ""}"><span>ENTREGAS</span><b>${r.delivered}/${r.totalOrders}</b><small>${r.onTime} no prazo${late ? ` · ${late} atrasada${late > 1 ? "s" : ""}` : ""}</small></div>
+      <div><span>TICKS</span><b data-count="${r.ticks}">0</b><small>de ${shift.maxTicks}</small></div>
+      <div><span>CÓDIGO</span><b>${r.codeSize}</b><small>tokens</small></div>
+    </div>
+    <span class="hud-label">RANKING DE HOJE</span>
+    ${rankingHtml(p.daily)}
+    <div class="modal-actions">
+      <button class="pbtn" data-action="replay">⟲ Replay</button>
+      ${crashed ? `<button class="pbtn" data-action="fix">Corrigir linha ${r.error.line}</button>` : ""}
+      <button class="pbtn" data-action="free">🏭 Turno livre</button>
+      <button class="pbtn primary" data-action="again">Tentar de novo ▶</button>
+    </div>`, {
+    replay,
+    fix: () => showErrorAt(r.error.scope, r.error.robot, r.error.line),
+    free: () => setMode("FREE"),
+    again: () => { loadPreview(); currentEditor().textarea.focus(); },
+  }, crashed ? "error" : "win");
+  animateCounts();
 }
 
 // ================================================================ árvore de melhorias
@@ -570,6 +720,7 @@ function renderShop() {
     <dt>Bônus</dt><dd>+${bonusPercent(s)}% no faturamento</dd>
     <dt>Recorde</dt><dd>${money(p.bestEarnings)} num turno</dd>`;
   renderBranch(p);
+  renderMedals(p);
   $("trail").innerHTML = p.contracts.map((c) => `
     <li class="${c.done ? "done" : c.current ? "current" : "locked"}">
       <span>${c.done ? "✓" : c.current ? "▶" : "🔒"} ${pad(c.number, 2)}</span>
@@ -593,6 +744,13 @@ function renderShop() {
     items.forEach((u, i) => col.append(upgradeCard(u, i)));
     return col;
   }));
+}
+
+function renderMedals(p) {
+  const earned = p.medals.filter((m) => m.earned).length;
+  $("medal-count").textContent = `${earned}/${p.medals.length}`;
+  $("medal-box").innerHTML = p.medals.map((m) => `
+    <span class="medal ${m.earned ? "earned" : ""}" title="${escapeHtml(m.description)}">${m.earned ? "🏅" : "○"} ${escapeHtml(m.name)}</span>`).join("");
 }
 
 /** Painel da filial: prestígio atual, o que a próxima daria e os mutadores. */
@@ -720,6 +878,10 @@ function openModal(html, actions = {}, kind = "") {
 function briefing() {
   if (state.mode === "CONTRACT" && state.player.contract) {
     contractBriefing();
+    return;
+  }
+  if (state.mode === "DAILY") {
+    dailyBriefing();
     return;
   }
   const p = state.player;
@@ -868,6 +1030,10 @@ function showOutcome() {
     showContractOutcome(r, shift, state.playedContract, previous);
     return;
   }
+  if (shift.mode === "DAILY") {
+    dailyOutcome(r, shift);
+    return;
+  }
   const p = state.player;
   const newlyBuyable = p.upgrades.filter((u) => !u.owned && u.available && u.affordable && u.cost > before);
   const sum = (type) => r.frames.reduce((n, f) => n + f.events.filter((e) => e.type === type)
@@ -886,7 +1052,7 @@ function showOutcome() {
   if (crashed) sfx.error();
   else if (shift.earnings > 0) sfx.win();
   else sfx.fail();
-  if (levelUp) setTimeout(() => sfx.star(3), 600);
+  if (levelUp || shift.medals?.length) setTimeout(() => sfx.star(3), 600);
 
   openModal(`
     <p class="kicker">TURNO ${pad(shift.number, 2)} · ${escapeHtml(r.message)}</p>
@@ -903,6 +1069,7 @@ function showOutcome() {
     ${fastest ? `<p class="record">NOVO RECORDE: turno completo em ${r.ticks} ticks!</p>` : ""}
     <p class="xp-gain">+${compact(shift.xp)} XP</p>
     ${levelUp ? `<p class="record">ARMAZÉM NÍVEL ${shift.level}! +${p.reputation.bonusPercent}% em pedidos e faturamento</p>` : ""}
+    ${medalLines(shift.medals)}
     ${trafficHtml(traffic, r.frames[0].robots.length)}
     <div class="score-grid">
       <div class="${r.delivered === r.totalOrders ? "met" : ""}"><span>ENTREGAS</span><b>${r.delivered}/${r.totalOrders}</b><small>${r.onTime} no prazo${late ? ` · ${late} atrasada${late > 1 ? "s" : ""}` : ""}</small></div>
@@ -986,7 +1153,7 @@ async function run() {
         <p class="kicker">${status === 422 && body.line ? `${where}LINHA ${body.line} · COLUNA ${body.column}` : `HTTP ${status}`}</p>
         <h2 class="modal-title big error">${escapeHtml(body.title ?? "Erro")}</h2>
         <p class="brief-text mono">${escapeHtml(body.detail ?? "Falha na requisição.")}</p>
-        <p class="hint">${state.mode === "CONTRACT" ? "Corrija e tente de novo: não custa nada." : "O turno não foi consumido."}</p>
+        <p class="hint">${state.mode === "FREE" ? "O turno não foi consumido." : "Corrija e tente de novo: não custa nada."}</p>
         <div class="modal-actions"><button class="pbtn primary" data-action="fix">Corrigir</button></div>`,
       { fix: () => currentEditor().textarea.focus() }, "error");
       return;
@@ -1346,6 +1513,22 @@ window.addEventListener("resize", () => {
 window.addEventListener("hashchange", route);
 
 // ================================================================ início
+
+// aba que volta depois de um tempo escondida: os turnos que rodaram enquanto isso
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    return;
+  }
+  if (!hiddenAt || Date.now() - hiddenAt < 10 * 60_000 || state.screen === "title" || state.running) return;
+  hiddenAt = 0;
+  const away = await collectAway().catch(() => null);
+  if (!away) return;
+  if (state.screen === "shop") renderShop();
+  if (!$("modal").open) awayDialog(away);
+  else toast(`Enquanto você esteve fora: ${plural(away.shifts, "turno", "turnos")}, +${money(away.earnings)}`);
+});
 
 function init() {
   updateSoundButton(isMuted());

@@ -27,6 +27,12 @@ código, os contratos, os módulos e o nível do armazém continuam, e o faturam
 permanente (1 + 0,1 × √(faturamento ÷ 10 mil)). Cada filial pode ligar **mutadores** que pagam mais e trazem
 problemas novos: mão única, quebra (`repair()`), pedido composto (`order_qty(i)`), estoque compartilhado e ruído.
 
+Para voltar todo dia: enquanto o jogador está fora, o armazém roda **turnos automáticos** com o código salvo
+(um a cada 10 min, até 8 h, pagando metade). O **desafio do dia** dá a todos o mesmo galpão e os mesmos
+pedidos (sorteados pela data, às vezes com um mutador), com ranking por faturamento, ticks e tamanho do código;
+superar o próprio recorde do dia paga a diferença. E **medalhas** premiam técnica: nota S, combo máximo,
+10 turnos sem batida, código com menos de 40 tokens, frota de 4 sem batida, pódio no desafio e outras.
+
 Nos turnos livres as estantes têm **estoque limitado** que se repõe aos poucos: com a frota
 crescendo, uma estante só não dá conta, e o galpão maior passa a valer pelas estantes extras. As melhorias também exigem contratos concluídos
 (o 3º robô, por exemplo, só depois do contrato 14, "Trânsito", que ensina a evitar travamentos).
@@ -165,7 +171,9 @@ Requisitos: **JDK 25** e um PostgreSQL acessível (variáveis `DB_HOST`, `DB_POR
 | POST | `/api/players` | Cria um jogador anônimo; devolve o estado com o `token` |
 | GET | `/api/players/me` | Saldo, armazém, prévia do próximo turno, árvore e histórico |
 | POST | `/api/players/me/upgrades/{id}` | Compra uma melhoria (409 se faltar saldo ou requisito) |
-| POST | `/api/players/me/shifts` | Executa `{ "code": comum, "robots": [...], "mode": "CONTRACT" \| "FREE" }`: o contrato atual ou um turno livre; devolve pagamento + replay |
+| POST | `/api/players/me/shifts` | Executa `{ "code": comum, "robots": [...], "mode": "CONTRACT" \| "FREE" \| "DAILY" }`: o contrato atual, um turno livre ou o desafio do dia; devolve pagamento + replay (+ medalhas e posição no ranking) |
+| POST | `/api/players/me/branches` | Abre uma filial com `{ "mutators": [...] }` |
+| POST | `/api/players/me/away` | Paga os turnos automáticos desde a última atividade |
 | PUT | `/api/players/me/code` | Salva os scripts (comum + por robô) |
 | GET | `/api/demo` | Turno de demonstração da tela inicial |
 
@@ -178,7 +186,7 @@ Veja [docs/linguagem.md](docs/linguagem.md).
 ## Próximos passos
 
 - [ ] Contas de usuário (Spring Security + JWT) vinculando o jogador anônimo
-- [ ] Ranking de faturamento por configuração de armazém
+- [x] Desafio do dia com ranking (mesmo galpão para todos)
 - [ ] Posicionar estantes e docas livremente na planta (editor de layout)
 - [ ] Assistir execução ao vivo via WebSocket
 - [x] Estoque limitado com reposição, estantes repetidas nos galpões maiores, caçamba de vários itens, reserva de pedidos

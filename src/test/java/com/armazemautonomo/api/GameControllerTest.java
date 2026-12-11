@@ -31,6 +31,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class GameControllerTest {
 
+    /** Relógio fixo: o desafio do dia sai sempre o mesmo (14/12/2026, sem mutador). */
+    @org.springframework.boot.test.context.TestConfiguration
+    static class FixedClock {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Primary
+        java.time.Clock fixedClock() {
+            return java.time.Clock.fixed(java.time.Instant.parse("2026-12-14T12:00:00Z"), java.time.ZoneOffset.UTC);
+        }
+    }
+
+    @Autowired
+    java.time.Clock clock;
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** Turno livre com o que se sabe no contrato 6: buscar a caixa em loop, sem if. */
@@ -147,15 +160,15 @@ class GameControllerTest {
                     .andExpect(jsonPath("$.goal.text").isString())
                     .andExpect(jsonPath("$.goal.reward", greaterThan(0)))
                     .andExpect(jsonPath("$.xp", greaterThan(0)))
-                    .andExpect(jsonPath("$.bonus").value(0))
-                    .andExpect(jsonPath("$.level").value(1))
+                    // o 1º turno ainda é nível 1 (sem bônus); medalhas dão XP e podem subir o nível para o 2º
+                    .andExpect(jsonPath("$.bonus", i == 1 ? org.hamcrest.Matchers.is(0) : org.hamcrest.Matchers.greaterThanOrEqualTo(0)))
+                    .andExpect(jsonPath("$.levelBefore", i == 1 ? org.hamcrest.Matchers.is(1) : org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
                     .andExpect(jsonPath("$.grade").isString())
                     .andExpect(jsonPath("$.orders[0].golden").isBoolean());
         }
         mvc.perform(get("/api/players/me").header("X-Player-Token", token))
-                .andExpect(jsonPath("$.reputation.level").value(1))
+                .andExpect(jsonPath("$.reputation.level", org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
                 .andExpect(jsonPath("$.reputation.xp", greaterThan(0)))
-                .andExpect(jsonPath("$.reputation.nextLevel").value(100))
                 .andExpect(jsonPath("$.history[0].grade").isString());
 
         mvc.perform(post("/api/players/me/upgrades/robo-2").header("X-Player-Token", token))
@@ -251,6 +264,136 @@ class GameControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"mutators\":[]}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("pavilhão")));
+    }
+
+    /** Turno livre e desafio com GPS e mapa de estoque: busca o item mais perto e leva até a doca. */
+    private static final String FLEET_ROBOT = """
+            fn go(gx, gy)
+              while not (x() == gx and y() == gy) do
+                let d = path_dir(gx, gy)
+                if d == nil then wait() else move(d) end
+              end
+            end
+            while true do
+              if order_count() == 0 then wait()
+              else
+                let item = order(0)
+                go(nearest_x(item), nearest_y(item))
+                pick()
+                go(dock_x(), dock_y())
+                drop()
+              end
+            end
+            """;
+
+    /** Todos os contratos concluídos, sem mexer no saldo: libera turno livre, desafio e todo o vocabulário. */
+    Player graduate() {
+        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        com.armazemautonomo.economy.Curriculum.all().forEach(c -> player.completeContract(c.id(), 0));
+        return players.save(player);
+    }
+
+    @Test
+    void turnosAutomaticosPagamMetadeComTetoDeOitoHoras() throws Exception {
+        completeUpTo("c06");
+        mvc.perform(put("/api/players/me/code").header("X-Player-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("code", "", "robots", List.of(FREE_LOOP), "mode", "FREE"))))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.shifts").value(0));
+
+        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        long before = player.getMoney();
+        player.touch(clock.instant().minus(java.time.Duration.ofMinutes(185)));
+        players.save(player);
+        String body = mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shifts").value(18))
+                .andExpect(jsonPath("$.perShift", greaterThan(0)))
+                .andReturn().getResponse().getContentAsString();
+        long earnings = ((Number) JsonPath.read(body, "$.earnings")).longValue();
+        long perShift = ((Number) JsonPath.read(body, "$.perShift")).longValue();
+        org.assertj.core.api.Assertions.assertThat(earnings).isEqualTo(18 * perShift);
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.money").value(before + earnings))
+                .andExpect(jsonPath("$.nextShift").value(1));
+        // os 5 minutos que sobraram ficam para a próxima vez, mas não fecham um turno
+        mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.shifts").value(0));
+
+        player = players.findById(UUID.fromString(token)).orElseThrow();
+        player.touch(clock.instant().minus(java.time.Duration.ofDays(3)));
+        players.save(player);
+        mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.shifts").value(48))
+                .andExpect(jsonPath("$.earnings").value(48 * perShift));
+    }
+
+    @Test
+    void turnosAutomaticosComCodigoQueNaoCompilaNaoPagam() throws Exception {
+        graduate();
+        mvc.perform(put("/api/players/me/code").header("X-Player-Token", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(Map.of("code", "", "robots", List.of("move("), "mode", "FREE"))))
+                .andExpect(status().isNoContent());
+        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        player.touch(clock.instant().minus(java.time.Duration.ofHours(1)));
+        players.save(player);
+        mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.shifts").value(6))
+                .andExpect(jsonPath("$.earnings").value(0))
+                .andExpect(jsonPath("$.problem").isNotEmpty());
+    }
+
+    @Test
+    void desafioDoDiaPagaSoAMelhoraEEntraNoRanking() throws Exception {
+        play("", List.of(FLEET_ROBOT), "DAILY")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail", containsString("desafio do dia")));
+        graduate();
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.daily.stats.robots").value(4))
+                .andExpect(jsonPath("$.daily.floor.robots.length()").value(4))
+                .andExpect(jsonPath("$.daily.best").doesNotExist());
+
+        String body = play("", List.of(FLEET_ROBOT), "DAILY")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("DAILY"))
+                .andExpect(jsonPath("$.result.delivered", greaterThan(0)))
+                .andExpect(jsonPath("$.previousBest").value(0))
+                .andExpect(jsonPath("$.rank", greaterThan(0)))
+                .andExpect(jsonPath("$.medals[?(@.id == 'desafiante')]").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        long earned = ((Number) JsonPath.read(body, "$.result.earnings")).longValue();
+        org.assertj.core.api.Assertions.assertThat(((Number) JsonPath.read(body, "$.earnings")).longValue())
+                .isEqualTo(earned);
+
+        // o mesmo código de novo não supera o recorde do dia: não paga nem muda o ranking
+        play("", List.of(FLEET_ROBOT), "DAILY")
+                .andExpect(jsonPath("$.earnings").value(0))
+                .andExpect(jsonPath("$.previousBest").value(earned))
+                .andExpect(jsonPath("$.medals.length()").value(0));
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.daily.best").value(earned))
+                .andExpect(jsonPath("$.daily.rank", greaterThan(0)))
+                .andExpect(jsonPath("$.daily.top[?(@.you == true)].earnings").value(org.hamcrest.Matchers.hasItem((int) earned)))
+                .andExpect(jsonPath("$.daily.top[0].name", containsString("Armazém ")))
+                .andExpect(jsonPath("$.nextShift").value(1))
+                .andExpect(jsonPath("$.medals[?(@.id == 'desafiante')].earned").value(org.hamcrest.Matchers.hasItem(true)));
+    }
+
+    @Test
+    void medalhasDoTurnoLivreDaoExperiencia() throws Exception {
+        graduate();
+        String body = play("", List.of(FREE_LOOP), "FREE")
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<Object> medals = JsonPath.read(body, "$.medals");
+        long xp = ((Number) JsonPath.read(body, "$.xp")).longValue();
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.reputation.xp").value((int) (xp + medals.size() * com.armazemautonomo.economy.Medal.XP)))
+                .andExpect(jsonPath("$.medals.length()").value(com.armazemautonomo.economy.Medal.values().length));
     }
 
     @Test

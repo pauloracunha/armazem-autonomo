@@ -4,12 +4,15 @@ import com.armazemautonomo.GameProperties;
 import com.armazemautonomo.economy.Branch;
 import com.armazemautonomo.economy.Contract;
 import com.armazemautonomo.economy.Curriculum;
+import com.armazemautonomo.economy.DailyChallenge;
+import com.armazemautonomo.economy.Medal;
 import com.armazemautonomo.economy.Reputation;
 import com.armazemautonomo.economy.ShiftGoal;
 import com.armazemautonomo.economy.ShiftGrade;
 import com.armazemautonomo.economy.Upgrade;
 import com.armazemautonomo.economy.UpgradeCatalog;
 import com.armazemautonomo.economy.WarehouseBuilder;
+import com.armazemautonomo.lang.CompileException;
 import com.armazemautonomo.sim.FleetProgram;
 import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.sim.RunResult;
@@ -19,7 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -58,6 +63,11 @@ public class PlayerService {
 
     public static final int MAX_ROBOT_SCRIPTS = 32;
 
+    /** Turnos automáticos: um a cada {@code AWAY_SHIFT} fora, até {@code AWAY_CAP}, pagando {@code AWAY_RATE}. */
+    public static final Duration AWAY_SHIFT = Duration.ofMinutes(10);
+    public static final Duration AWAY_CAP = Duration.ofHours(8);
+    public static final double AWAY_RATE = 0.5;
+
     /** Código inicial do turno livre, só com o que o jogador já aprendeu. */
     public static String starterFor(Player player) {
         return Curriculum.learned(player.getContracts()).contains("let") ? STARTER_ROBOT : STARTER_LOOP;
@@ -65,12 +75,15 @@ public class PlayerService {
 
     private final PlayerRepository players;
     private final ShiftRecordRepository shifts;
+    private final DailyResultRepository dailyResults;
     private final GameProperties properties;
     private final Clock clock;
 
-    public PlayerService(PlayerRepository players, ShiftRecordRepository shifts, GameProperties properties, Clock clock) {
+    public PlayerService(PlayerRepository players, ShiftRecordRepository shifts, DailyResultRepository dailyResults,
+                         GameProperties properties, Clock clock) {
         this.players = players;
         this.shifts = shifts;
+        this.dailyResults = dailyResults;
         this.properties = properties;
         this.clock = clock;
     }
@@ -175,10 +188,12 @@ public class PlayerService {
                 .filter(u -> u.category() == Upgrade.Category.MODULOS).map(Upgrade::id)
                 .collect(Collectors.toSet());
         player.openBranch(keep, chosen);
+        player.award(Set.of(Medal.BRANCH));
         return player;
     }
 
-    public enum Mode { CONTRACT, FREE }
+    /** DAILY: o desafio do dia, jogado com o mesmo código do turno livre. */
+    public enum Mode { CONTRACT, FREE, DAILY }
 
     /**
      * Resultado de uma execução já paga ao jogador.
@@ -189,12 +204,15 @@ public class PlayerService {
      * @param goal      meta do turno livre (nula no contrato)
      * @param bonus     parte do payout que veio de Marca forte e do nível do armazém
      * @param xp        experiência ganha no turno livre; {@code level}: nível do armazém depois dele
-     * @param grade     nota do turno livre (nula no contrato); {@code previousBest}: recorde antes dele
+     * @param grade     nota do turno livre (nula no contrato); {@code previousBest}: recorde antes dele (no
+     *                  desafio, o melhor resultado do dia)
+     * @param medals    medalhas conquistadas agora
+     * @param rank      posição deste resultado no ranking do desafio do dia (nula fora dele)
      */
     public record ShiftOutcome(Mode mode, int number, Contract contract, boolean completed, long payout,
                                Scenario scenario, RunResult result, long balance, ShiftGoal goal,
                                boolean goalAchieved, long bonus, long xp, int levelBefore, int level,
-                               ShiftGrade grade, long previousBest) { }
+                               ShiftGrade grade, long previousBest, List<Medal> medals, Integer rank) { }
 
     /** Modo padrão: o contrato atual enquanto a trilha não acabou. */
     public static Mode defaultMode(Player player) {
@@ -208,11 +226,15 @@ public class PlayerService {
     @Transactional
     public ShiftOutcome runShift(UUID id, String common, List<String> robotScripts, Mode requested) {
         Player player = get(id);
+        player.touch(Instant.now(clock));
         Mode mode = requested == null ? defaultMode(player) : requested;
         if (mode == Mode.CONTRACT) {
             player.setContractScripts(common, robotScripts);
         } else {
             player.setScripts(common, robotScripts);
+        }
+        if (mode == Mode.DAILY) {
+            return runDaily(player);
         }
         WarehouseBuilder.Stats stats = WarehouseBuilder.stats(player.holdings());
 
@@ -225,11 +247,7 @@ public class PlayerService {
             scenario = contract.scenario();
             number = contract.number();
         } else {
-            if (!player.getContracts().contains(Curriculum.FREE_SHIFTS)) {
-                Contract unlock = Curriculum.find(Curriculum.FREE_SHIFTS).orElseThrow();
-                throw new GameRuleException("Os turnos livres abrem depois do contrato %d (%s)."
-                        .formatted(unlock.number(), unlock.title()));
-            }
+            requireFreeShifts(player);
             number = player.getShifts() + 1;
             scenario = WarehouseBuilder.scenario(player.holdings(), player.seed(), number);
         }
@@ -250,7 +268,7 @@ public class PlayerService {
             }
             return new ShiftOutcome(mode, number, contract, completed, completed ? contract.reward() : 0,
                     scenario, result, player.getMoney(), null, false, 0, 0, player.reputation(), player.reputation(),
-                    null, 0);
+                    null, 0, List.of(), null);
         }
         ShiftGoal goal = ShiftGoal.forShift(scenario, player.seed(), number);
         boolean goalAchieved = goal.achieved(result);
@@ -263,15 +281,153 @@ public class PlayerService {
         player.nextShift();
         player.earnShift(payout);
         player.gainXp(xp);
+        int streak = player.countCleanShift(Medal.clean(result));
+        Set<Medal> earned = new java.util.HashSet<>(Medal.earnedBy(result, scenario.floor().robotStarts().size(),
+                streak, player.getShifts()));
+        if (player.getBranch() > 1) {
+            earned.add(Medal.BRANCH); // quem abriu filial antes de existirem medalhas
+        }
+        List<Medal> medals = player.award(earned);
         shifts.save(new ShiftRecord(player, number, result.status().name(), payout, result.delivered(),
                 result.onTime(), result.totalOrders(), result.ticks(), goalAchieved, grade.name(), Instant.now(clock)));
         return new ShiftOutcome(mode, number, null, false, payout, scenario, result, player.getMoney(),
-                goal, goalAchieved, bonus, xp, levelBefore, player.reputation(), grade, best == null ? 0 : best);
+                goal, goalAchieved, bonus, xp, levelBefore, player.reputation(), grade, best == null ? 0 : best,
+                medals, null);
+    }
+
+    private static void requireFreeShifts(Player player) {
+        if (!player.getContracts().contains(Curriculum.FREE_SHIFTS)) {
+            Contract unlock = Curriculum.find(Curriculum.FREE_SHIFTS).orElseThrow();
+            throw new GameRuleException("Os turnos livres e o desafio do dia abrem depois do contrato %d (%s)."
+                    .formatted(unlock.number(), unlock.title()));
+        }
+    }
+
+    /** Dia do desafio (UTC). */
+    public LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
+    /**
+     * Joga o desafio do dia com o código do turno livre. Só o melhor resultado do dia fica no ranking, e o
+     * jogador recebe a diferença quando supera o próprio recorde: no dia todo, ganha o valor do melhor resultado.
+     */
+    private ShiftOutcome runDaily(Player player) {
+        requireFreeShifts(player);
+        DailyChallenge daily = DailyChallenge.of(today());
+        Scenario scenario = daily.scenario();
+        WarehouseBuilder.Stats stats = daily.stats();
+        int robots = scenario.floor().robotStarts().size();
+        FleetProgram fleet = FleetProgram.compile(player.getCode(), player.getRobotScripts(), robots,
+                Simulation.natives(stats.modules(), Curriculum.refusal(player.getContracts())),
+                Curriculum.vocabulary(player.getContracts()));
+        RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules());
+
+        DailyResult best = dailyResults.findByPlayerIdAndDay(player.getId(), daily.day())
+                .orElseGet(() -> new DailyResult(player.getId(), daily.day()));
+        long previous = best.isNew() ? 0 : best.getEarnings();
+        long payout = 0;
+        if (result.delivered() > 0 && best.beatenBy(result.earnings(), result.ticks(), result.codeSize())) {
+            payout = Math.max(0, result.earnings() - previous);
+            best.record(result.earnings(), result.ticks(), result.codeSize(), result.delivered(),
+                    result.totalOrders(), Instant.now(clock));
+            dailyResults.save(best);
+            player.earn(payout);
+        }
+        Integer rank = null;
+        Set<Medal> earned = new java.util.HashSet<>(Medal.earnedBy(result, robots, 0, 0));
+        if (result.delivered() > 0) {
+            rank = (int) dailyResults.countAhead(daily.day(), result.earnings(), result.ticks(), result.codeSize()) + 1;
+            earned.add(Medal.CHALLENGER);
+            if (rank <= 3) {
+                earned.add(Medal.PODIUM);
+            }
+        }
+        int levelBefore = player.reputation();
+        List<Medal> medals = player.award(earned);
+        return new ShiftOutcome(Mode.DAILY, 0, null, false, payout, scenario, result, player.getMoney(), null,
+                false, 0, 0, levelBefore, player.reputation(), ShiftGrade.of(result), previous, medals, rank);
+    }
+
+    /**
+     * Situação do desafio do dia para um jogador.
+     *
+     * @param mine    melhor resultado dele hoje (nulo se ainda não jogou); {@code rank}: a posição dele
+     * @param players quantos jogadores já entraram no ranking de hoje
+     */
+    public record DailyStatus(DailyChallenge challenge, Scenario scenario, WarehouseBuilder.Stats stats,
+                              DailyResult mine, Integer rank, long players, List<DailyResult> top) { }
+
+    @Transactional(readOnly = true)
+    public DailyStatus daily(UUID id) {
+        DailyChallenge daily = DailyChallenge.of(today());
+        DailyResult mine = dailyResults.findByPlayerIdAndDay(id, daily.day()).orElse(null);
+        Integer rank = mine == null ? null
+                : (int) dailyResults.countAhead(daily.day(), mine.getEarnings(), mine.getTicks(), mine.getCodeSize()) + 1;
+        return new DailyStatus(daily, daily.scenario(), daily.stats(), mine, rank, dailyResults.countByDay(daily.day()),
+                dailyResults.findTop10ByDayOrderByEarningsDescTicksAscCodeSizeAscUpdatedAtAsc(daily.day()));
+    }
+
+    /**
+     * Turnos automáticos enquanto o jogador esteve fora.
+     *
+     * @param minutes  tempo fora, em minutos
+     * @param shifts   turnos simulados (um a cada {@link #AWAY_SHIFT}, até {@link #AWAY_CAP})
+     * @param perShift pagamento de cada um (o próximo turno livre com o código salvo, a {@link #AWAY_RATE})
+     * @param problem  por que não rendeu nada, quando o código salvo não compila
+     */
+    public record AwayReport(long minutes, int shifts, long perShift, long earnings, String problem) {
+        static final AwayReport NONE = new AwayReport(0, 0, 0, 0, null);
+    }
+
+    /**
+     * Paga os turnos que o armazém rodou sozinho desde a última atividade. O código salvo joga o próximo turno
+     * livre uma vez (determinístico: mesma semente, mesmo resultado) e cada turno fora paga metade disso, sem
+     * meta nem experiência. O tempo que não fecha um turno inteiro fica para a próxima vez.
+     */
+    @Transactional
+    public AwayReport collectAway(UUID id) {
+        Player player = get(id);
+        Instant now = Instant.now(clock);
+        Instant last = player.getLastSeen();
+        if (last == null || !now.isAfter(last) || !player.getContracts().contains(Curriculum.FREE_SHIFTS)) {
+            player.touch(now);
+            return AwayReport.NONE;
+        }
+        Duration away = Duration.between(last, now);
+        boolean capped = away.compareTo(AWAY_CAP) > 0;
+        int count = (int) ((capped ? AWAY_CAP : away).toMinutes() / AWAY_SHIFT.toMinutes());
+        if (count == 0) {
+            return new AwayReport(away.toMinutes(), 0, 0, 0, null);
+        }
+        long perShift;
+        String problem = null;
+        try {
+            perShift = awayShiftPayout(player);
+        } catch (CompileException e) {
+            perShift = 0;
+            problem = e.getMessage();
+        }
+        player.earnShift(perShift * count);
+        player.touch(capped ? now : last.plus(AWAY_SHIFT.multipliedBy(count)));
+        return new AwayReport(away.toMinutes(), count, perShift, perShift * count, problem);
+    }
+
+    private long awayShiftPayout(Player player) {
+        WarehouseBuilder.Stats stats = WarehouseBuilder.stats(player.holdings());
+        Scenario scenario = WarehouseBuilder.scenario(player.holdings(), player.seed(), player.getShifts() + 1);
+        FleetProgram fleet = FleetProgram.compile(player.getCode(), player.getRobotScripts(),
+                scenario.floor().robotStarts().size(),
+                Simulation.natives(stats.modules(), Curriculum.refusal(player.getContracts())),
+                Curriculum.vocabulary(player.getContracts()));
+        RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules());
+        return Math.round(result.earnings() * stats.payoutMultiplier() * AWAY_RATE);
     }
 
     @Transactional
     public void saveCode(UUID id, String common, List<String> robotScripts, Mode mode) {
         Player player = get(id);
+        player.touch(Instant.now(clock));
         if (mode == Mode.CONTRACT) {
             player.setContractScripts(common, robotScripts);
         } else {
