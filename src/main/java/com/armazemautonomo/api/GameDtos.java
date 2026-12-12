@@ -2,6 +2,7 @@ package com.armazemautonomo.api;
 
 import com.armazemautonomo.economy.Branch;
 import com.armazemautonomo.economy.Contract;
+import com.armazemautonomo.economy.Medal;
 import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.economy.Reputation;
 import com.armazemautonomo.economy.Upgrade;
@@ -113,6 +114,63 @@ public final class GameDtos {
         }
     }
 
+    public record MedalView(String id, String name, String description, boolean earned) {
+
+        static MedalView of(Medal medal, boolean earned) {
+            return new MedalView(medal.id(), medal.label(), medal.description(), earned);
+        }
+
+        static List<MedalView> of(List<Medal> medals) {
+            return medals.stream().map(m -> of(m, true)).toList();
+        }
+
+        static List<MedalView> all(Player player) {
+            Set<String> earned = player.getMedals();
+            return java.util.Arrays.stream(Medal.values()).map(m -> of(m, earned.contains(m.id()))).toList();
+        }
+    }
+
+    /**
+     * Linha do ranking do desafio do dia. Os jogadores são anônimos: {@code name} vem de um resumo do id que
+     * não revela o token.
+     */
+    public record RankEntry(int rank, String name, long earnings, int ticks, int codeSize, int delivered,
+                            int totalOrders, boolean you) {
+
+        static String nameOf(UUID player) {
+            long h = (player.getMostSignificantBits() ^ player.getLeastSignificantBits()) * 0x9E3779B97F4A7C15L;
+            return "Armazém %04X".formatted(h >>> 48);
+        }
+    }
+
+    /**
+     * Desafio do dia: o mesmo galpão e os mesmos pedidos para todos.
+     *
+     * @param mutator mutador do dia (nulo se não houver)
+     * @param best    o melhor faturamento do jogador hoje (nulo se ainda não jogou); {@code rank}: a posição
+     * @param players quantos jogadores já estão no ranking
+     */
+    public record DailyView(java.time.LocalDate day, MutatorView mutator, WarehouseBuilder.Stats stats,
+                            FloorView floor, List<OrderView> orders, int maxTicks, Long best, Integer rank,
+                            long players, List<RankEntry> top) {
+
+        static DailyView of(PlayerService.DailyStatus status, UUID you) {
+            var challenge = status.challenge();
+            List<RankEntry> top = new java.util.ArrayList<>();
+            for (int i = 0; i < status.top().size(); i++) {
+                var r = status.top().get(i);
+                top.add(new RankEntry(i + 1, RankEntry.nameOf(r.getPlayerId()), r.getEarnings(), r.getTicks(),
+                        r.getCodeSize(), r.getDelivered(), r.getTotalOrders(), r.getPlayerId().equals(you)));
+            }
+            return new DailyView(challenge.day(),
+                    challenge.mutator().map(m -> new MutatorView(m.id(), m.label(), m.description(),
+                            m.bonusPercent(), true)).orElse(null),
+                    status.stats(), FloorView.of(status.scenario().floor()), OrderView.of(status.scenario()),
+                    status.scenario().maxTicks(), status.mine() == null ? null : status.mine().getEarnings(),
+                    status.rank(), status.players(), top);
+        }
+    }
+
     /** @param mutators ids dos mutadores da filial nova */
     public record BranchRequest(@Size(max = 10) List<@Size(max = 40) String> mutators) { }
 
@@ -180,7 +238,8 @@ public final class GameDtos {
                               boolean commonTab, List<SyllabusEntry> syllabus,
                               WarehouseBuilder.Stats stats, FloorView floor, List<OrderView> nextOrders,
                               List<UpgradeView> upgrades, List<HistoryEntry> history,
-                              ReputationView reputation, BranchView branch) { }
+                              ReputationView reputation, BranchView branch, List<MedalView> medals,
+                              DailyView daily) { }
 
     /**
      * @param code   script comum (roda primeiro em todos os robôs)
@@ -212,10 +271,13 @@ public final class GameDtos {
      * @param xp      experiência ganha; {@code levelBefore}/{@code level}: nível do armazém antes e depois
      * @param grade   nota do turno livre (S, A, B, C; nula no contrato)
      * @param score   fração dos pontos possíveis que deu a nota (0 a 1)
-     * @param previousBest recorde de faturamento antes deste turno (0 se nenhum)
+     * @param previousBest recorde de faturamento antes deste turno (0 se nenhum); no desafio, o melhor do dia
+     * @param medals  medalhas conquistadas neste turno
+     * @param rank    posição deste resultado no ranking do desafio do dia (nula fora dele)
      */
     public record ShiftResponse(PlayerService.Mode mode, int number, String contract, boolean completed,
                                 long earnings, long balance, FloorView floor, List<OrderView> orders,
                                 int maxTicks, RunResult result, GoalView goal, long bonus, long xp,
-                                int levelBefore, int level, String grade, double score, long previousBest) { }
+                                int levelBefore, int level, String grade, double score, long previousBest,
+                                List<MedalView> medals, Integer rank) { }
 }

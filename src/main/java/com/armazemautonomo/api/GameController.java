@@ -83,14 +83,22 @@ public class GameController {
                 scenario.maxTicks(), outcome.result(), GoalView.of(outcome.goal(), outcome.goalAchieved()),
                 outcome.bonus(), outcome.xp(), outcome.levelBefore(), outcome.level(),
                 outcome.grade() == null ? null : outcome.grade().name(),
-                outcome.grade() == null ? 0 : ShiftGrade.score(outcome.result()), outcome.previousBest());
+                outcome.grade() == null ? 0 : ShiftGrade.score(outcome.result()), outcome.previousBest(),
+                GameDtos.MedalView.of(outcome.medals()), outcome.rank());
+    }
+
+    /** Paga os turnos automáticos desde a última atividade (o cliente chama ao abrir o jogo). */
+    @PostMapping("/me/away")
+    public PlayerService.AwayReport away(@RequestHeader(TOKEN) UUID token) {
+        return service.collectAway(token);
     }
 
     @PutMapping("/me/code")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void saveCode(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody CodeRequest request) {
         service.saveCode(token, request.code(), request.robots(),
-                request.mode() == null ? PlayerService.Mode.FREE : request.mode());
+                request.mode() == null || request.mode() == PlayerService.Mode.DAILY
+                        ? PlayerService.Mode.FREE : request.mode());
     }
 
     private PlayerState state(Player player) {
@@ -114,6 +122,7 @@ public class GameController {
                 WarehouseBuilder.stats(player.holdings()), FloorView.of(next.floor()), OrderView.of(next),
                 UpgradeCatalog.all().stream().map(u -> UpgradeView.of(u, player)).toList(),
                 service.history(player.getId()).stream().map(HistoryEntry::of).toList(),
-                GameDtos.ReputationView.of(player), GameDtos.BranchView.of(player));
+                GameDtos.ReputationView.of(player), GameDtos.BranchView.of(player),
+                GameDtos.MedalView.all(player), GameDtos.DailyView.of(service.daily(player.getId()), player.getId()));
     }
 }

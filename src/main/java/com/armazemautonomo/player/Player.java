@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import com.armazemautonomo.economy.Branch;
+import com.armazemautonomo.economy.Medal;
 import com.armazemautonomo.economy.Reputation;
 import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.economy.WarehouseBuilder;
@@ -102,6 +103,19 @@ public class Player {
     @CollectionTable(name = "player_mutators", joinColumns = @JoinColumn(name = "player_id"))
     @Column(name = "mutator_id", nullable = false, length = 40)
     private Set<String> mutators = new HashSet<>();
+
+    /** Última atividade (turno jogado, código salvo, turnos de ausência recebidos); nulo antes da primeira. */
+    @Column(name = "last_seen")
+    private Instant lastSeen;
+
+    /** Turnos livres seguidos com entregas e sem batida. */
+    @Column(name = "clean_streak", nullable = false)
+    private int cleanStreak;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "player_medals", joinColumns = @JoinColumn(name = "player_id"))
+    @Column(name = "medal_id", nullable = false, length = 40)
+    private Set<String> medals = new HashSet<>();
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "player_contracts", joinColumns = @JoinColumn(name = "player_id"))
@@ -200,6 +214,35 @@ public class Player {
         upgradeLevels.clear();
         mutators.clear();
         chosen.forEach(m -> mutators.add(m.id()));
+    }
+
+    public Instant getLastSeen() {
+        return lastSeen;
+    }
+
+    public void touch(Instant at) {
+        lastSeen = at;
+    }
+
+    public int getCleanStreak() {
+        return cleanStreak;
+    }
+
+    /** Atualiza a sequência de turnos livres sem batida e devolve o novo valor. */
+    public int countCleanShift(boolean clean) {
+        cleanStreak = clean ? cleanStreak + 1 : 0;
+        return cleanStreak;
+    }
+
+    public Set<String> getMedals() {
+        return Set.copyOf(medals);
+    }
+
+    /** Guarda as medalhas ainda não conquistadas, dá a experiência de cada uma e devolve só as novas. */
+    public List<Medal> award(java.util.Collection<Medal> earned) {
+        List<Medal> fresh = earned.stream().filter(m -> medals.add(m.id())).sorted().toList();
+        xp += Medal.XP * fresh.size();
+        return fresh;
     }
 
     public int getBranch() {

@@ -152,6 +152,14 @@ O manual do jogo mostra só o que já foi ensinado.
   `broken()` e `repair()` ×3), pedido composto +25% (35% dos pedidos pedem 2-3 unidades; `order_qty(i)`),
   estoque compartilhado +20% (estantes do mesmo produto dividem metade da capacidade somada), ruído +15%
   (10% dos movimentos escorregam, evento SLIP)
+- **turnos automáticos**: fora do jogo, um turno a cada 10 min (até 8 h); o código salvo do turno livre joga o
+  próximo turno uma vez e cada turno fora paga 50% desse faturamento (com os bônus), sem meta nem XP
+- **desafio do dia**: mesmo galpão (pavilhão 16×10, 4 robôs, caçamba dupla, todos os módulos) e mesmos pedidos
+  para todos, pela data (UTC); um dia em seis sem mutador. Roda o código do turno livre; melhorias, nível e
+  prestígio não contam. Ranking: faturamento, depois menos ticks, depois menos tokens. Superar o próprio
+  melhor do dia paga a diferença
+- **medalhas** (+250 XP cada): nota S, todos no prazo, combo ×2, pedido dourado, 10 turnos livres seguidos sem
+  batida, tudo entregue com menos de 40 tokens, 4+ robôs sem batida, 100 turnos, filial, desafio do dia, pódio
 - **nota do turno**: cada pedido vale 1 ponto no prazo (0,5 atrasado) e +0,25 se expresso; S com ≥ 90% dos
   pontos e todos entregues, A ≥ 75%, B ≥ 50%, senão C
 - **tamanho** e **operações** do código continuam aparecendo no resultado, como informação
