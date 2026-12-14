@@ -79,7 +79,7 @@ public class GameController {
         Scenario scenario = outcome.scenario();
         return new ShiftResponse(outcome.mode(), outcome.number(),
                 outcome.contract() == null ? null : outcome.contract().id(), outcome.completed(),
-                outcome.payout(), outcome.balance(), FloorView.of(scenario.floor()), OrderView.of(scenario),
+                outcome.payout(), outcome.balance(), FloorView.of(scenario), OrderView.of(scenario),
                 scenario.maxTicks(), outcome.result(), GoalView.of(outcome.goal(), outcome.goalAchieved()),
                 outcome.bonus(), outcome.xp(), outcome.levelBefore(), outcome.level(),
                 outcome.grade() == null ? null : outcome.grade().name(),
@@ -119,7 +119,7 @@ public class GameController {
                 done.contains(Curriculum.COMMON_TAB) || (current != null && current.id().equals(Curriculum.COMMON_TAB)),
                 Curriculum.syllabus().stream().map(w -> new SyllabusEntry(w,
                         Curriculum.teacherOf(w).map(Contract::number).orElse(0), learned.contains(w))).toList(),
-                WarehouseBuilder.stats(player.holdings()), FloorView.of(next.floor()), OrderView.of(next),
+                WarehouseBuilder.stats(player.holdings()), FloorView.of(next), OrderView.of(next),
                 UpgradeCatalog.all().stream().map(u -> UpgradeView.of(u, player)).toList(),
                 service.history(player.getId()).stream().map(HistoryEntry::of).toList(),
                 GameDtos.ReputationView.of(player), GameDtos.BranchView.of(player),

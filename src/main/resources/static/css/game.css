@@ -292,6 +292,19 @@ textarea::selection { background: rgba(245, 197, 24, .28); color: transparent; }
   background: repeating-linear-gradient(-45deg, var(--yellow) 0 10px, #e0b20f 10px 20px);
   background-size: 28px 28px; animation: stripes .5s linear infinite;
 }
+.pbtn.busy {
+  background: repeating-linear-gradient(-45deg, var(--yellow) 0 10px, #e0b20f 10px 20px);
+  background-size: 28px 28px; animation: stripes .5s linear infinite; color: #3a2f05; cursor: progress;
+}
+
+/* carregamento global: barra no topo enquanto o servidor responde */
+body.loading { cursor: progress; }
+body.loading::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9999;
+  background: linear-gradient(90deg, transparent 0, var(--yellow) 30%, var(--yellow) 60%, transparent 100%);
+  background-size: 40% 100%; background-repeat: no-repeat; animation: loading-bar 1s linear infinite;
+}
+@keyframes loading-bar { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 .console-box { height: 128px; display: flex; flex-direction: column; }
 .console {
   flex: 1; margin: 0; overflow: auto; padding: 8px 10px; font-size: 12.5px; color: #b8c7b0;

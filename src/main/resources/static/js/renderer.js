@@ -120,33 +120,58 @@ export class Scene {
     }
     this.lowWallSprite = low;
 
-    // estantes: uma por item (a cor das caixas identifica o produto)
+    // estantes: geradas sob demanda por item e quantidade de caixas (a cor das caixas identifica o produto)
     this.shelfSprites = new Map();
-    for (const shelf of this.level.shelves) {
-      if (!this.shelfSprites.has(shelf.item)) this.shelfSprites.set(shelf.item, this.makeShelf(shelf.item));
-    }
   }
 
-  makeShelf(item) {
-    const base = SHELF_OFFSET;
+  /**
+   * Sprite da estante {@code index} no quadro atual: cada caixa é uma unidade em estoque, e a caixa some
+   * quando um robô pega. Até 4 unidades, 2 prateleiras de 2 caixas; até 8, 2 de 4; até 12, 3 de 4; acima
+   * disso, proporcional.
+   */
+  shelfSprite(item, index) {
+    const cap = this.shelfCaps?.[index] ?? 0;
+    const slots = cap > 8 ? 12 : cap > 4 ? 8 : 4;
+    const n = this.currentStock && index >= 0 && cap ? this.currentStock[index] ?? 0 : slots;
+    const boxes = cap > slots ? Math.ceil((n * slots) / cap) : Math.min(n, slots);
+    const key = `${item}|${boxes}|${slots}`;
+    let sprite = this.shelfSprites.get(key);
+    if (!sprite) {
+      sprite = this.makeShelf(item, boxes, slots);
+      this.shelfSprites.set(key, sprite);
+    }
+    return sprite;
+  }
+
+  makeShelf(item, boxes = 4, slots = 4) {
+    const tiers = slots === 12 ? [2, 14, 26] : [2, 14];
+    // 3 prateleiras: a estante cresce para cima (o sprite guarda quanto, para ser desenhado mais alto)
+    const extra = (tiers.length - 2) * 12;
+    const base = SHELF_OFFSET + extra;
     const [c, g] = makeCanvas(TW, base + TW / 2 + 2);
+    c.extra = extra;
     const wood = { top: "#c27a35", left: "#8e5424", right: "#6e3f1a", edge: "#3e2410" };
     const box = itemPalette(item);
     // poste do fundo
     g.fillStyle = "#24416a";
-    g.fillRect(15, base + 1 - 24, 2, 24);
-    for (const z of [2, 14]) {
+    g.fillRect(15, base + 1 - 24 - extra, 2, 24 + extra);
+    const perLevel = slots / tiers.length;
+    // a prateleira de baixo enche primeiro; as caixas de cima somem primeiro
+    tiers.forEach((z, level) => {
       const y0 = base + 1 - z;
       prism(g, 2, y0, 28, 2, wood);
-      prism(g, 5, y0 - 3, 12, 6, box);
-      prism(g, 15, y0 - 1, 12, 6, box);
-    }
+      for (let k = 0; k < perLevel; k++) {
+        if (level * perLevel + k >= boxes) break;
+        if (perLevel === 2) prism(g, 5 + k * 10, y0 - 3 + k * 2, 12, 6, box);
+        else prism(g, 4 + k * 6, y0 - 2 + (k % 2), 8, 5, box);
+      }
+    });
     // postes laterais (frente aberta)
     for (const [x, y] of [[2, base + 8], [28, base + 8]]) {
       g.fillStyle = "#4f86c6";
-      g.fillRect(x, y - 26, 1, 26);
+      g.fillRect(x, y - 26 - extra, 1, 26 + extra);
       g.fillStyle = "#2b4f7a";
-      g.fillRect(x + 1, y - 26, 1, 26);
+      g.fillRect(x + 1, y - 26 - extra, 1, 26 + extra);
     }
     // placa de identificação no topo da estante: cor + símbolo do item
     drawItemTag(g, 11, 0, item);
@@ -262,30 +287,16 @@ export class Scene {
           const height = front ? WALL_LOW : WALL_H;
           this.statics.push({ depth: x + y, draw: (g) => g.drawImage(sprite, sx - HW, sy - height) });
         } else if (this.shelfAt.has(`${x},${y}`)) {
-          const sprite = this.shelfSprites.get(this.shelfAt.get(`${x},${y}`));
+          const item = this.shelfAt.get(`${x},${y}`);
           // índice na lista de estantes (linha a linha): o mesmo do estoque em cada quadro do replay
           const index = this.level.shelves.findIndex((s) => s.x === x && s.y === y);
-          this.statics.push({ depth: x + y + 0.1, draw: (g) => {
-            g.drawImage(sprite, sx - HW, sy - SHELF_OFFSET);
-            this.drawStock(g, index, sx, sy - SHELF_OFFSET - 4);
-          } });
+          this.statics.push({ depth: x + y + 0.1,
+            draw: (g) => {
+              const sprite = this.shelfSprite(item, index);
+              g.drawImage(sprite, sx - HW, sy - SHELF_OFFSET - sprite.extra);
+            } });
         }
       }
-    }
-  }
-
-  /** Estoque da estante no quadro atual: uma fileira de pontos acima dela (vermelho piscando se vazia). */
-  drawStock(g, index, cx, top) {
-    const stock = this.currentStock;
-    if (!stock || index < 0 || !this.stockCap) return;
-    const n = stock[index];
-    const width = this.stockCap * 3 - 1;
-    const x0 = Math.round(cx - width / 2);
-    g.fillStyle = "#08090b";
-    g.fillRect(x0 - 1, top - 1, width + 2, 4);
-    for (let i = 0; i < this.stockCap; i++) {
-      g.fillStyle = i < n ? (n <= 1 ? "#f5a623" : "#4cc38a") : n === 0 && this.blink ? "#ff5a4e" : "#2c3038";
-      g.fillRect(x0 + i * 3, top, 2, 2);
     }
   }
 
@@ -293,8 +304,9 @@ export class Scene {
 
   setFrames(frames) {
     this.frames = frames;
-    // o primeiro quadro tem todas as estantes cheias: a capacidade
-    this.stockCap = frames?.[0]?.stock?.length ? Math.max(...frames[0].stock) : 0;
+    const { caps, perFrame } = this.computeShelfStock(frames);
+    this.shelfCaps = caps;
+    this.shelfStock = perFrame;
     this.facing = this.level.robots.map(() => "south");
     // onde cada batida/bloqueio aconteceu: a posição do robô no quadro anterior (ele não saiu do lugar)
     this.collisions = [];
@@ -306,6 +318,74 @@ export class Scene {
         }
       }
     });
+  }
+
+  /**
+   * Estoque de cada estante em cada quadro. Com estoque compartilhado o servidor manda o total do produto
+   * em todas as estantes dele; aqui o total é repartido entre elas: o pick tira a caixa da estante onde o
+   * robô está e a reposição entra na estante mais vazia. O primeiro quadro tem tudo cheio: a capacidade.
+   */
+  computeShelfStock(frames) {
+    const shelves = this.level.shelves;
+    if (!frames?.[0]?.stock?.length) return { caps: null, perFrame: null };
+    const byItem = new Map();
+    shelves.forEach((s, i) => byItem.set(s.item, [...(byItem.get(s.item) ?? []), i]));
+    // estoque compartilhado: as estantes do mesmo item formam um grupo; senão cada uma é o seu
+    const groups = [];
+    for (const idx of byItem.values()) {
+      if (this.level.sharedStock && idx.length > 1) groups.push(idx);
+      else idx.forEach((i) => groups.push([i]));
+    }
+    const first = frames[0].stock;
+    const caps = new Array(shelves.length);
+    const v = new Array(shelves.length);
+    for (const g of groups) {
+      const total = first[g[0]];
+      g.forEach((i, j) => {
+        caps[i] = Math.ceil(total / g.length);
+        v[i] = Math.floor(total / g.length) + (j < total % g.length ? 1 : 0);
+      });
+    }
+    const shelfAt = new Map(shelves.map((s, i) => [`${s.x},${s.y}`, i]));
+    const perFrame = [v.slice()];
+    for (let f = 1; f < frames.length; f++) {
+      const { stock, events, robots } = frames[f];
+      // pick (−1) e devolução (+1) na estante onde o robô está
+      const moved = new Map();
+      for (const ev of events) {
+        if ((ev.type !== "PICK" && ev.type !== "RETURN") || ev.robot < 0) continue;
+        const r = robots[ev.robot];
+        const i = shelfAt.get(`${r.x},${r.y}`);
+        if (i !== undefined) moved.set(i, (moved.get(i) ?? 0) + (ev.type === "PICK" ? -1 : 1));
+      }
+      for (const g of groups) {
+        if (g.length === 1) {
+          v[g[0]] = stock[g[0]];
+          continue;
+        }
+        let delta = stock[g[0]] - frames[f - 1].stock[g[0]];
+        for (const i of g) {
+          const m = moved.get(i) ?? 0;
+          const applied = m < 0 ? -Math.min(v[i], -m) : m;
+          v[i] += applied;
+          delta -= applied;
+        }
+        // o que sobrou é reposição (entra na mais vazia) ou ajuste (sai da mais cheia)
+        while (delta > 0) {
+          const i = g.reduce((a, b) => (v[b] / caps[b] < v[a] / caps[a] ? b : a));
+          v[i]++;
+          delta--;
+        }
+        while (delta < 0) {
+          const i = g.reduce((a, b) => (v[b] > v[a] ? b : a));
+          if (v[i] === 0) break;
+          v[i]--;
+          delta++;
+        }
+      }
+      perFrame.push(v.slice());
+    }
+    return { caps, perFrame };
   }
 
   /** Mapa de calor das colisões até o quadro atual: quanto mais vermelho, mais batidas naquela casa. */
@@ -490,8 +570,9 @@ export class Scene {
     this.drawHeat(playhead);
     if (this.hover) this.outlineTile(this.hover.x, this.hover.y);
 
-    const frame = this.frames?.[Math.min(Math.floor(playhead), this.frames.length - 1)];
-    this.currentStock = frame?.stock ?? null;
+    const frameIndex = Math.min(Math.floor(playhead), (this.frames?.length ?? 1) - 1);
+    const frame = this.frames?.[frameIndex];
+    this.currentStock = this.shelfStock?.[frameIndex] ?? null;
     this.blink = time % 0.8 < 0.4;
     const robots = this.robotStates(playhead, time);
     const drawables = [

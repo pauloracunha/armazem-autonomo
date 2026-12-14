@@ -34,17 +34,22 @@ public final class GameDtos {
 
     public record ShelfView(int x, int y, String item) { }
 
+    /** @param sharedStock estantes do mesmo produto dividem um estoque só (mutador Estoque compartilhado) */
     public record FloorView(String id, int width, int height, List<String> tiles, List<ShelfView> shelves,
-                            List<Point> docks, List<Point> robots) {
+                            List<Point> docks, List<Point> robots, boolean sharedStock) {
 
-        static FloorView of(Floor floor) {
+        static FloorView of(Scenario scenario) {
+            return of(scenario.floor(), scenario.rules().has(com.armazemautonomo.sim.Mutator.SHARED_STOCK));
+        }
+
+        static FloorView of(Floor floor, boolean sharedStock) {
             return new FloorView(floor.id(), floor.width(), floor.height(), floor.rows(),
                     floor.shelves().entrySet().stream()
                             .map(e -> new ShelfView(e.getKey().x(), e.getKey().y(), e.getValue()))
                             .sorted(Comparator.comparingInt(ShelfView::y).thenComparingInt(ShelfView::x))
                             .toList(),
                     floor.docks().stream().map(p -> new Point(p.x(), p.y())).toList(),
-                    floor.robotStarts().stream().map(p -> new Point(p.x(), p.y())).toList());
+                    floor.robotStarts().stream().map(p -> new Point(p.x(), p.y())).toList(), sharedStock);
         }
     }
 
@@ -165,7 +170,7 @@ public final class GameDtos {
             return new DailyView(challenge.day(),
                     challenge.mutator().map(m -> new MutatorView(m.id(), m.label(), m.description(),
                             m.bonusPercent(), true)).orElse(null),
-                    status.stats(), FloorView.of(status.scenario().floor()), OrderView.of(status.scenario()),
+                    status.stats(), FloorView.of(status.scenario()), OrderView.of(status.scenario()),
                     status.scenario().maxTicks(), status.mine() == null ? null : status.mine().getEarnings(),
                     status.rank(), status.players(), top);
         }
@@ -210,7 +215,7 @@ public final class GameDtos {
         static ContractView of(Contract c) {
             Scenario s = c.scenario();
             return new ContractView(c.id(), c.number(), c.title(), c.goal(), c.lesson(), c.example(), c.unlocks(),
-                    c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s.floor()), OrderView.of(s));
+                    c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s), OrderView.of(s));
         }
     }
 

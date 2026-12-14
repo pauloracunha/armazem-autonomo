@@ -198,14 +198,39 @@ function clearErrors() {
 
 // ================================================================ API
 
+/** Requisições em andamento: acima de um instante, mostra a barra de carregamento no topo. */
+let pending = 0;
+let loadingTimer = null;
+
+function trackLoading(delta) {
+  pending += delta;
+  if (pending > 0 && !loadingTimer && !document.body.classList.contains("loading")) {
+    loadingTimer = setTimeout(() => {
+      loadingTimer = null;
+      if (pending > 0) document.body.classList.add("loading");
+    }, 150);
+  } else if (pending === 0) {
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+    document.body.classList.remove("loading");
+  }
+}
+
 async function api(path, { method = "GET", body, headers = {} } = {}) {
-  const res = await fetch(path, {
-    method,
-    headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, body: data };
+  trackLoading(+1);
+  try {
+    const res = await fetch(path, {
+      method,
+      headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, body: data };
+  } catch {
+    return { ok: false, status: 0, body: { detail: "Sem conexão com o servidor" } };
+  } finally {
+    trackLoading(-1);
+  }
 }
 
 function playerApi(path, options = {}) {
@@ -824,12 +849,17 @@ function upgradeCard(u, index) {
            ${status === "locked" ? "Bloqueado" : status === "expensive" ? `Faltam ${money(u.cost - state.player.money)}`
              : u.repeatable ? `Nv ${u.level + 1} · ${money(u.cost)}` : `Comprar · ${money(u.cost)}`}
          </button>`}`;
-  card.querySelector("button")?.addEventListener("click", () => purchase(u, card));
+  card.querySelector("button")?.addEventListener("click", (e) => purchase(u, card, e.currentTarget));
   return card;
 }
 
-async function purchase(u, card) {
+async function purchase(u, card, btn) {
+  if (btn.classList.contains("busy")) return;
+  btn.disabled = true;
+  btn.classList.add("busy");
   const { ok, body } = await playerApi(`/me/upgrades/${u.id}`, { method: "POST" });
+  btn.disabled = false;
+  btn.classList.remove("busy");
   if (!ok) {
     sfx.error();
     card.classList.remove("shake");
