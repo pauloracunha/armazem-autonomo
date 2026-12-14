@@ -2,6 +2,7 @@ package com.armazemautonomo.economy;
 
 import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.sim.Scenario;
+import com.armazemautonomo.sim.Simulation;
 
 import java.time.LocalDate;
 import java.util.Map;
@@ -38,7 +39,9 @@ public record DailyChallenge(LocalDate day, long seed, Optional<Mutator> mutator
     }
 
     public WarehouseBuilder.Holdings holdings() {
-        return new WarehouseBuilder.Holdings(OWNED, Map.of(), 1, mutator.map(Set::of).orElse(Set.of()), 1.0);
+        // as funções dos mutadores compilam todo dia: o mesmo código roda com ou sem o mutador do dia
+        return new WarehouseBuilder.Holdings(OWNED, Map.of(), 1, mutator.map(Set::of).orElse(Set.of()), 1.0,
+                Simulation.MUTATOR_MODULES);
     }
 
     public WarehouseBuilder.Stats stats() {

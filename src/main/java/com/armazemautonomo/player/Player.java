@@ -126,6 +126,13 @@ public class Player {
     @Column(name = "medal_id", nullable = false, length = 40)
     private Set<String> medals = new HashSet<>();
 
+    /** Módulos que o jogador já teve em alguma filial: as funções deles continuam liberadas no código. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "player_learned_modules", joinColumns = @JoinColumn(name = "player_id"))
+    @Column(name = "module_id", nullable = false, length = 40)
+    private Set<String> learnedModules = new HashSet<>();
+
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_contracts", joinColumns = @JoinColumn(name = "player_id"))
@@ -193,7 +200,8 @@ public class Player {
 
     /** Melhorias, níveis, reputação e a filial: o que monta o armazém. */
     public WarehouseBuilder.Holdings holdings() {
-        return new WarehouseBuilder.Holdings(upgrades, upgradeLevels, reputation(), activeMutators(), prestige());
+        return new WarehouseBuilder.Holdings(upgrades, upgradeLevels, reputation(), activeMutators(), prestige(),
+                learnedModules);
     }
 
     public Set<Mutator> activeMutators() {
@@ -216,6 +224,8 @@ public class Player {
      * {@code keep}) e níveis zeram; código, contratos e XP continuam.
      */
     public void openBranch(Set<String> keep, Set<Mutator> chosen) {
+        // as funções que o jogador já usou continuam compilando na filial nova
+        learnedModules.addAll(WarehouseBuilder.stats(holdings()).modules());
         bankedEarnings += branchEarnings;
         branchEarnings = 0;
         branch++;
@@ -242,6 +252,10 @@ public class Player {
     public int countCleanShift(boolean clean) {
         cleanStreak = clean ? cleanStreak + 1 : 0;
         return cleanStreak;
+    }
+
+    public Set<String> getLearnedModules() {
+        return Set.copyOf(learnedModules);
     }
 
     public Set<String> getMedals() {

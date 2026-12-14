@@ -30,6 +30,8 @@ class DailyChallengeTest {
         WarehouseBuilder.Stats stats = daily.stats();
         assertThat(stats.robots()).isEqualTo(4);
         assertThat(stats.modules()).contains("scanner", "gps", "radar", "inventario", "despacho", "garra-2");
+        // as funções dos mutadores compilam todo dia, com ou sem o mutador
+        assertThat(stats.modules()).contains("manutencao", "composto");
         assertThat(stats.prestige()).isEqualTo(1.0);
         assertThat(daily.scenario().floor().robotStarts()).hasSize(4);
     }

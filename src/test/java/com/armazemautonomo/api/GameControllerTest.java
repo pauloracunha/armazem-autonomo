@@ -231,7 +231,7 @@ class GameControllerTest {
     @Test
     void filialNovaZeraOGalpaoEGuardaOPrestigio() throws Exception {
         Player player = players.findById(UUID.fromString(token)).orElseThrow();
-        for (String id : List.of("galpao-2", "galpao-3", "robo-2", "scanner", "gps")) {
+        for (String id : List.of("galpao-2", "galpao-3", "robo-2", "garra-2", "scanner", "gps")) {
             player.buy(id, 0);
         }
         player.earnShift(40_000);
@@ -259,6 +259,9 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.stats.robots").value(1))
                 .andExpect(jsonPath("$.stats.mutatorBonusPercent").value(35))
                 .andExpect(jsonPath("$.stats.modules", org.hamcrest.Matchers.hasItems("scanner", "gps", "manutencao")))
+                // a caçamba volta a 1, mas cargo_count() e cia. continuam compilando
+                .andExpect(jsonPath("$.stats.carry").value(1))
+                .andExpect(jsonPath("$.stats.modules", org.hamcrest.Matchers.hasItem("garra-2")))
                 .andExpect(jsonPath("$.branch.mutators[?(@.id == 'quebra')].active").value(true));
         mvc.perform(post("/api/players/me/branches").header("X-Player-Token", token)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"mutators\":[]}"))

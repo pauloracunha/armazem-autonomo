@@ -92,7 +92,10 @@ com limite de profundidade.
 | `print(v)` | escreve no console |
 
 **Módulos**: sensores comprados na árvore de melhorias. Sem o módulo, o código não compila e a
-mensagem de erro diz qual módulo comprar.
+mensagem de erro diz qual módulo comprar. Ao abrir uma filial, as funções dos módulos que o jogador
+já teve (e as dos mutadores que já usou) continuam compilando, mesmo que a melhoria tenha zerado: sem
+a melhoria elas respondem o neutro (`cargo_cap()` é 1, `broken()` é `false`, `repair()` só espera,
+`order_qty(i)` é 1). No desafio do dia as funções dos mutadores compilam sempre.
 
 | Função | Módulo | Retorna |
 |---|---|---|
@@ -104,6 +107,7 @@ mensagem de erro diz qual módulo comprar.
 | `claim(i)` | Central de despacho | reserva o pedido i; `false` se ele já tinha dono |
 | `claimed(i)` | Central de despacho | o pedido i já está reservado? |
 | `cargo_count()`, `cargo(i)` | Caçamba dupla | quantos itens o robô carrega / o item i da caçamba |
+| `cargo_cap()` | Caçamba dupla | quantos itens cabem na caçamba (1, 2 ou 3) |
 
 **Estoque (turnos livres)**: cada estante começa com 4 unidades (8 com Estoque reforçado) e recebe 1 a
 cada 6 ticks (3 com Reposição rápida). `pick()` numa estante vazia falha. Os galpões maiores têm
