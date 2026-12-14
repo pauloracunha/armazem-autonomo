@@ -372,6 +372,7 @@ const MODULE_DOCS = [
   ["despacho", "claim(i)", "reserva o pedido i para este robô · false se já tinha dono"],
   ["despacho", "claimed(i)", "o pedido i já foi reservado?"],
   ["garra-2", "cargo_count()   cargo(i)", "quantos itens carrega / o item i da caçamba"],
+  ["garra-2", "cargo_cap()", "quantos itens cabem na caçamba (1 sem Caçamba dupla)"],
   ["manutencao", "broken()", "o robô está em pane? (mutador Quebra)"],
   ["manutencao", "repair()", "ação: conserta um pouco; 3 chamadas tiram o robô da pane"],
   ["composto", "order_qty(i)", "unidades que ainda faltam no pedido i (mutador Pedido composto)"],
@@ -392,7 +393,7 @@ function renderManual() {
   if (learned.has("if")) html += `<p class="hint">Comparações: <code>== != &lt; &gt; &lt;= &gt;=</code> · contas: <code>+ - * / %</code> · textos entre aspas: <code>"chip"</code></p>`;
   const modules = MODULE_DOCS.filter(([m]) => p.stats.modules.includes(m));
   if (modules.length) {
-    html += `<h3>Módulos <small>comprados na árvore</small></h3><dl>`
+    html += `<h3>Módulos <small>comprados na árvore ou já usados em outra filial</small></h3><dl>`
       + modules.map(([, code, text]) => `<dt><code>${escapeHtml(code)}</code></dt><dd>${escapeHtml(text)}</dd>`).join("") + "</dl>";
   }
   if (p.commonTab) {

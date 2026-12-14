@@ -335,6 +335,25 @@ class SimulationTest {
     }
 
     @Test
+    void cargoCapDizQuantosItensCabemNaCacamba() {
+        Scenario s = new Scenario(corridor(), List.of(new Scenario.Order("caixa", 0, 40, 10)), 40, rules(0, 0, 3));
+        assertThat(run(s, "print(cargo_cap())", Set.of("garra-2")).logs())
+                .extracting(RunResult.LogLine::text).containsExactly("3");
+        Scenario hands = scenario(corridor(), 10, new Scenario.Order("caixa", 0, 9, 1));
+        assertThat(run(hands, "print(cargo_cap()) print(cargo_count())", Set.of("garra-2")).logs())
+                .extracting(RunResult.LogLine::text).containsExactly("1", "0");
+    }
+
+    @Test
+    void funcoesDosMutadoresRespondemONeutroSemOMutador() {
+        // repair() gasta o tick como wait()
+        RunResult result = run(scenario(corridor(), 10, new Scenario.Order("caixa", 0, 9, 1)),
+                "print(broken()) print(order_qty(0)) print(repair()) print(tick())", Simulation.MUTATOR_MODULES);
+        assertThat(result.status()).isEqualTo(RunResult.Status.FINISHED);
+        assertThat(result.logs()).extracting(RunResult.LogLine::text).containsExactly("false", "1", "true", "2");
+    }
+
+    @Test
     void funcoesDeModulosNovosExigemOModulo() {
         assertThatThrownBy(() -> Compiler.compile("print(cargo_count())", Simulation.natives(Set.of())))
                 .isInstanceOf(CompileException.class).hasMessageContaining("Caçamba dupla");

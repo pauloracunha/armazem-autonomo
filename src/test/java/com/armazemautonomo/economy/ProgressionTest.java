@@ -159,4 +159,22 @@ class ProgressionTest {
         // 4 entregas + 3 no prazo + 1 expressa
         assertThat(Reputation.xpOf(result)).isEqualTo(8);
     }
+
+    @Test
+    void filialNovaGuardaAsFuncoesJaAprendidas() {
+        var player = new com.armazemautonomo.player.Player(java.util.UUID.randomUUID(), "", List.of(),
+                java.time.Instant.EPOCH);
+        player.buy("garra-2", 0);
+        player.buy("gps", 0);
+        player.openBranch(Set.of("gps"), Set.of(com.armazemautonomo.sim.Mutator.BREAKDOWN));
+        assertThat(player.getUpgrades()).doesNotContain("garra-2");
+        player.openBranch(Set.of("gps"), Set.of());
+
+        var stats = WarehouseBuilder.stats(player.holdings());
+        assertThat(player.getLearnedModules()).contains("garra-2", "gps", "manutencao");
+        // a melhoria some (caçamba de 1), as funções ficam
+        assertThat(stats.carry()).isEqualTo(1);
+        assertThat(stats.modules()).contains("garra-2", "gps", "manutencao");
+        assertThat(stats.mutators()).isEmpty();
+    }
 }

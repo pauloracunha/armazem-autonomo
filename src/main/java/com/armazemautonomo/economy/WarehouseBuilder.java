@@ -156,15 +156,22 @@ public final class WarehouseBuilder {
 
     /**
      * Tudo o que muda o armazém: melhorias únicas compradas, níveis das contínuas, nível do armazém e, da
-     * filial, os mutadores ligados e o multiplicador de prestígio.
+     * filial, os mutadores ligados e o multiplicador de prestígio. {@code learned} são módulos cujas funções
+     * ficam liberadas no código mesmo sem a melhoria (aprendidas numa filial anterior).
      */
     public record Holdings(Set<String> owned, Map<String, Integer> levels, int reputation, Set<Mutator> mutators,
-                           double prestige) {
+                           double prestige, Set<String> learned) {
 
         public Holdings {
             owned = Set.copyOf(owned);
             levels = Map.copyOf(levels);
             mutators = Set.copyOf(mutators);
+            learned = Set.copyOf(learned);
+        }
+
+        public Holdings(Set<String> owned, Map<String, Integer> levels, int reputation, Set<Mutator> mutators,
+                        double prestige) {
+            this(owned, levels, reputation, mutators, prestige, Set.of());
         }
 
         public Holdings(Set<String> owned, Map<String, Integer> levels, int reputation) {
@@ -230,6 +237,8 @@ public final class WarehouseBuilder {
         if (holdings.mutators().contains(Mutator.COMPOSITE)) {
             modules.add(com.armazemautonomo.sim.Simulation.COMPOSITE_ORDERS);
         }
+        // funções já aprendidas em outra filial: compilam, e sem a melhoria respondem o neutro
+        modules.addAll(holdings.learned());
         int mutatorBonus = Mutator.bonusOf(holdings.mutators());
         List<String> mutatorIds = java.util.Arrays.stream(Mutator.values())
                 .filter(holdings.mutators()::contains).map(Mutator::id).toList();

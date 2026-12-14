@@ -60,6 +60,12 @@ public final class Simulation {
     public static final String MAINTENANCE = "manutencao";
     public static final String COMPOSITE_ORDERS = "composto";
 
+    /**
+     * Módulos dos mutadores. Sem o mutador, as funções deles respondem o neutro: {@code broken()} é falso,
+     * {@code repair()} só espera e {@code order_qty(i)} é 1.
+     */
+    public static final Set<String> MUTATOR_MODULES = Set.of(MAINTENANCE, COMPOSITE_ORDERS);
+
     /** Módulo de hardware: sensores extras liberados pela árvore de melhorias. */
     public record Module(String id, String name, List<NativeSpec> natives) { }
 
@@ -81,7 +87,8 @@ public final class Simulation {
                     new NativeSpec("claimed", 1, false))),
             new Module("garra-2", "Caçamba dupla", List.of(
                     new NativeSpec("cargo_count", 0, false),
-                    new NativeSpec("cargo", 1, false))),
+                    new NativeSpec("cargo", 1, false),
+                    new NativeSpec("cargo_cap", 0, false))),
             // liberados pelos mutadores da filial
             new Module(MAINTENANCE, "Mutador Quebra", List.of(
                     new NativeSpec("repair", 0, true),
@@ -437,6 +444,7 @@ public final class Simulation {
             case "y" -> (long) robot.position.y();
             case "holding" -> robot.holding();
             case "cargo_count" -> (long) robot.cargo.size();
+            case "cargo_cap" -> (long) rules.carryCapacity();
             case "cargo" -> {
                 long i = number(robot, args.getFirst(), name, line);
                 yield i >= 0 && i < robot.cargo.size() ? robot.cargo.get((int) i) : null;
