@@ -41,6 +41,16 @@ public class Player {
     @Column(nullable = false)
     private long money;
 
+    /** Conta Google vinculada (sub: id estável da conta); nulo para convidado. */
+    @Column(name = "google_sub")
+    private String googleSub;
+
+    @Column(name = "google_email", length = 320)
+    private String googleEmail;
+
+    @Column(name = "google_name", length = 200)
+    private String googleName;
+
     /** Turnos já jogados (e número do próximo turno, que define os pedidos). */
     @Column(nullable = false)
     private int shifts;
@@ -283,6 +293,29 @@ public class Player {
 
     public int nextShift() {
         return ++shifts;
+    }
+
+    /** Vincula este jogador a uma conta Google; nome e e-mail só servem para mostrar quem entrou. */
+    public void linkGoogle(String sub, String email, String name) {
+        if (googleSub != null && !googleSub.equals(sub)) {
+            throw new IllegalStateException("Jogador já vinculado a outra conta Google");
+        }
+        googleSub = sub;
+        googleEmail = email;
+        googleName = name;
+    }
+
+    /** Convidado: sem conta Google, entra só com o token guardado no navegador. */
+    public boolean isGuest() {
+        return googleSub == null;
+    }
+
+    public String getGoogleEmail() {
+        return googleEmail;
+    }
+
+    public String getGoogleName() {
+        return googleName;
     }
 
     public UUID getId() {

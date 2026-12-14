@@ -148,6 +148,15 @@ public final class GameDtos {
         }
     }
 
+    /** Quem está jogando: convidado ou conta Google (nome e e-mail só para o próprio jogador ver). */
+    public record AccountView(boolean guest, String name, String email) {
+
+        static AccountView of(com.armazemautonomo.player.Player player) {
+            return player.isGuest() ? new AccountView(true, null, null)
+                    : new AccountView(false, player.getGoogleName(), player.getGoogleEmail());
+        }
+    }
+
     /**
      * Desafio do dia: o mesmo galpão e os mesmos pedidos para todos.
      *
@@ -235,7 +244,11 @@ public final class GameDtos {
      * @param bestTicks                           turno completo mais rápido (nulo se ainda não houve)
      * @param nextGoal                            meta opcional do próximo turno livre
      */
-    public record PlayerState(UUID token, long money, int nextShift, long bestEarnings, Integer bestTicks,
+    /**
+     * @param token   id do jogador para guardar no navegador (só convidado; com Google vale o token de sessão)
+     * @param account conta Google vinculada, se houver
+     */
+    public record PlayerState(UUID token, AccountView account, long money, int nextShift, long bestEarnings, Integer bestTicks,
                               String code, List<String> robotScripts,
                               String contractCode, List<String> contractRobots,
                               String starterRobot, GoalView nextGoal,

@@ -425,6 +425,7 @@ class GameControllerTest {
     void tokenDesconhecidoOuAusente() throws Exception {
         mvc.perform(get("/api/players/me").header("X-Player-Token", "00000000-0000-0000-0000-000000000000"))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/players/me")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/players/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/players/me").header("X-Player-Token", "nao-e-um-token")).andExpect(status().isUnauthorized());
     }
 }

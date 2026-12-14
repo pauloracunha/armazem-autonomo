@@ -1,5 +1,6 @@
 package com.armazemautonomo.api;
 
+import com.armazemautonomo.auth.UnauthorizedException;
 import com.armazemautonomo.lang.CompileException;
 import com.armazemautonomo.sim.FleetProgram;
 import com.armazemautonomo.player.GameRuleException;
@@ -28,6 +29,14 @@ public class ApiExceptionHandler {
             problem.setProperty("scope", scoped.scope());
             problem.setProperty("robot", scoped.robot());
         }
+        return problem;
+    }
+
+    /** Sem sessão válida: o navegador mostra o login de novo. */
+    @ExceptionHandler(UnauthorizedException.class)
+    public ProblemDetail unauthorized(UnauthorizedException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+        problem.setTitle("Entre de novo");
         return problem;
     }
 
