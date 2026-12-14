@@ -12,6 +12,9 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
+
 import com.armazemautonomo.economy.Branch;
 import com.armazemautonomo.economy.Medal;
 import com.armazemautonomo.economy.Reputation;
@@ -48,6 +51,7 @@ public class Player {
 
     /** Script próprio de cada robô, na ordem dos ids (pode ter mais entradas que robôs atuais). */
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_robot_scripts", joinColumns = @JoinColumn(name = "player_id"))
     @OrderColumn(name = "slot")
     @Column(name = "code", nullable = false, length = 20_000)
@@ -58,6 +62,7 @@ public class Player {
     private String contractCode = "";
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_contract_scripts", joinColumns = @JoinColumn(name = "player_id"))
     @OrderColumn(name = "slot")
     @Column(name = "code", nullable = false, length = 20_000)
@@ -71,12 +76,14 @@ public class Player {
     private long version;
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_upgrades", joinColumns = @JoinColumn(name = "player_id"))
     @Column(name = "upgrade_id", nullable = false, length = 40)
     private Set<String> upgrades = new HashSet<>();
 
     /** Níveis comprados das melhorias contínuas (repetíveis). */
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_upgrade_levels", joinColumns = @JoinColumn(name = "player_id"))
     @MapKeyColumn(name = "upgrade_id", length = 40)
     @Column(name = "level", nullable = false)
@@ -100,6 +107,7 @@ public class Player {
 
     /** Mutadores ligados na filial atual. */
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_mutators", joinColumns = @JoinColumn(name = "player_id"))
     @Column(name = "mutator_id", nullable = false, length = 40)
     private Set<String> mutators = new HashSet<>();
@@ -113,11 +121,13 @@ public class Player {
     private int cleanStreak;
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_medals", joinColumns = @JoinColumn(name = "player_id"))
     @Column(name = "medal_id", nullable = false, length = 40)
     private Set<String> medals = new HashSet<>();
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "player_contracts", joinColumns = @JoinColumn(name = "player_id"))
     @Column(name = "contract_id", nullable = false, length = 20)
     private Set<String> contracts = new HashSet<>();
