@@ -35,17 +35,34 @@ export function highlightLine(line) {
 }
 
 export class Editor {
-  constructor({ textarea, highlight, gutter, onChange, onRun }) {
+  constructor({ textarea, highlight, gutter, onChange, onRun, onBreakpoints }) {
     this.textarea = textarea;
     this.highlight = highlight;
     this.gutter = gutter;
     this.errorLine = null;
+    /** Linha em que o robô inspecionado está no replay (depurador). */
     this.activeLine = null;
+    /** Pontos de parada: o replay pausa quando um robô chega numa destas linhas. */
+    this.breakpoints = new Set();
 
     textarea.addEventListener("input", () => {
       this.errorLine = null;
+      this.activeLine = null;
       this.refresh();
       onChange?.(textarea.value);
+    });
+    // clicar no número da linha liga/desliga o ponto de parada
+    gutter.title = "Clique no número da linha para pausar o replay quando um robô chegar nela";
+    gutter.addEventListener("click", (e) => {
+      const lineHeight = parseFloat(getComputedStyle(gutter).lineHeight);
+      const top = parseFloat(getComputedStyle(gutter).paddingTop);
+      const line = Math.floor((e.clientY - gutter.getBoundingClientRect().top - top) / lineHeight) + 1;
+      const total = this.textarea.value.split("\n").length;
+      if (line < 1 || line > total) return;
+      if (this.breakpoints.has(line)) this.breakpoints.delete(line);
+      else this.breakpoints.add(line);
+      this.refresh();
+      onBreakpoints?.(this.breakpoints);
     });
     textarea.addEventListener("scroll", () => this.syncScroll());
     textarea.addEventListener("keydown", (e) => {
@@ -88,6 +105,21 @@ export class Editor {
     this.textarea.dispatchEvent(new Event("input"));
   }
 
+  /** Marca a linha em que o robô inspecionado está (nulo apaga). */
+  setActive(line, scroll = false) {
+    if (line === this.activeLine) return;
+    this.activeLine = line;
+    this.refresh();
+    if (line && scroll) this.scrollToLineIfHidden(line);
+  }
+
+  scrollToLineIfHidden(line) {
+    const lineHeight = parseFloat(getComputedStyle(this.textarea).lineHeight);
+    const y = (line - 1) * lineHeight;
+    const { scrollTop, clientHeight } = this.textarea;
+    if (y < scrollTop || y > scrollTop + clientHeight - 2 * lineHeight) this.scrollToLine(line);
+  }
+
   setError(line) {
     this.errorLine = line;
     this.refresh();
@@ -102,11 +134,18 @@ export class Editor {
 
   refresh() {
     const lines = this.textarea.value.split("\n");
+    for (const bp of this.breakpoints) if (bp > lines.length) this.breakpoints.delete(bp);
     this.highlight.innerHTML = lines.map((l, i) => {
-      const cls = i + 1 === this.errorLine ? "ln err" : "ln";
+      const n = i + 1;
+      const cls = n === this.errorLine ? "ln err" : n === this.activeLine ? "ln act" : "ln";
       return `<span class="${cls}">${highlightLine(l) || " "}</span>`;
     }).join("\n") + "\n";
-    this.gutter.innerHTML = lines.map((_, i) => (i + 1 === this.errorLine ? `<b>${i + 1}</b>` : String(i + 1))).join("\n");
+    this.gutter.innerHTML = lines.map((_, i) => {
+      const n = i + 1;
+      if (n === this.errorLine) return `<b>${n}</b>`;
+      const cls = [this.breakpoints.has(n) && "bp", n === this.activeLine && "act"].filter(Boolean).join(" ");
+      return cls ? `<span class="${cls}">${n}</span>` : String(n);
+    }).join("\n");
     this.syncScroll();
   }
 

@@ -265,7 +265,7 @@ public class PlayerService {
                 contractMode ? player.getContractScripts() : player.getRobotScripts(),
                 scenario.floor().robotStarts().size(), Simulation.natives(stats.modules(), refusal),
                 Curriculum.vocabulary(player.getContracts()));
-        RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules());
+        RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
 
         if (mode == Mode.CONTRACT) {
             boolean completed = result.status() == RunResult.Status.FINISHED && result.delivered() == result.totalOrders();
@@ -327,7 +327,7 @@ public class PlayerService {
         FleetProgram fleet = FleetProgram.compile(player.getCode(), player.getRobotScripts(), robots,
                 Simulation.natives(stats.modules(), Curriculum.refusal(player.getContracts())),
                 Curriculum.vocabulary(player.getContracts()));
-        RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules());
+        RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
 
         DailyResult best = dailyResults.findByPlayerIdAndDay(player.getId(), daily.day())
                 .orElseGet(() -> new DailyResult(player.getId(), daily.day()));

@@ -76,7 +76,9 @@ public final class Compiler {
         int line = fn.body().isEmpty() ? fn.line() : lastLine(fn.body());
         ctx.chunk.emit(OpCode.NIL, 0, 0, line);
         ctx.chunk.emit(OpCode.RETURN, 0, 0, line);
-        return new Program.Function(fn.name(), fn.params().size(), ctx.locals.size(), ctx.chunk);
+        String[] names = new String[ctx.locals.size()];
+        ctx.locals.forEach((name, slot) -> names[slot] = name);
+        return new Program.Function(fn.name(), fn.params().size(), ctx.locals.size(), ctx.chunk, List.of(names));
     }
 
     // ---- comandos ----

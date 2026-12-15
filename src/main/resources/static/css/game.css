@@ -267,6 +267,11 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: bloc
 .gutter, .highlight, textarea { font-size: 13.5px; line-height: 21px; tab-size: 2; }
 .gutter { margin: 0; padding: 12px 10px 12px 12px; color: #444a55; text-align: right; user-select: none; }
 .gutter b { color: #fff; background: var(--red); padding: 0 3px; font-weight: 400; }
+.gutter { cursor: pointer; }
+.gutter .bp { color: #fff; }
+.gutter .bp::before { content: "● "; color: var(--red); }
+.gutter .act { color: var(--yellow); }
+.gutter .act:not(.bp)::before { content: "▶ "; }
 .code-wrap { position: relative; overflow: hidden; }
 .highlight {
   position: absolute; top: 0; left: 0; margin: 0; padding: 12px; min-width: 100%;
@@ -274,6 +279,7 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: bloc
 }
 .highlight .ln { display: inline-block; min-width: 100%; }
 .highlight .ln.err { background: rgba(239, 93, 80, .22); box-shadow: inset 3px 0 0 var(--red); }
+.highlight .ln.act { background: rgba(245, 197, 24, .16); box-shadow: inset 3px 0 0 var(--yellow); }
 textarea {
   position: absolute; inset: 0; width: 100%; height: 100%;
   margin: 0; padding: 12px; border: 0; outline: none; resize: none;
@@ -313,6 +319,37 @@ body.loading::before {
 }
 @keyframes loading-bar { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 .console-box { height: 128px; display: flex; flex-direction: column; }
+.console-box.inspecting { height: 260px; }
+.console-tabs { gap: 4px; }
+.term-tab {
+  font: 13px var(--arcade); color: #4b5260; background: none; border: 0; padding: 2px 6px; cursor: pointer;
+}
+.term-tab.active { color: var(--green); }
+.term-tab:hover { color: var(--text); }
+.term-tab:focus-visible { outline: 2px solid var(--cyan); }
+
+/* inspetor do replay (depurador) */
+.inspector {
+  flex: 1; overflow: auto; padding: 8px 10px; font-size: 12.5px; background: #0a0c0f;
+  box-shadow: inset 0 0 0 2px var(--ink); color: #c9c4b8;
+}
+.insp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
+.insp-head select { font: inherit; background: #171a20; color: var(--text); border: 1px solid var(--line); }
+.insp-where { color: var(--muted); }
+.insp-where button {
+  font: inherit; background: none; border: 0; padding: 0; color: var(--yellow); cursor: pointer; text-decoration: underline;
+}
+.insp-where code { color: var(--cyan); }
+.insp-section { font: 11px var(--arcade); color: #6b7280; margin: 8px 0 2px; }
+.insp-row { display: grid; grid-template-columns: 22px minmax(70px, auto) 1fr; gap: 6px; align-items: center; padding: 1px 0; }
+.insp-row code { color: #d8d4c9; font-family: var(--mono); }
+.insp-row span { font-family: var(--mono); color: #b8c7b0; overflow-wrap: anywhere; }
+.insp-row.changed span { color: var(--yellow); }
+.insp-row.changed code::after { content: " •"; color: var(--yellow); }
+.watch { background: none; border: 0; padding: 0; cursor: pointer; opacity: .45; font-size: 13px; filter: grayscale(1); }
+.watch:hover { opacity: .7; }
+.watch.on { opacity: 1; filter: none; }
+.insp-empty, .insp-hint { color: #4b5260; margin: 4px 0; }
 .console {
   flex: 1; margin: 0; overflow: auto; padding: 8px 10px; font-size: 12.5px; color: #b8c7b0;
   background: #0a0c0f; box-shadow: inset 0 0 0 2px var(--ink);

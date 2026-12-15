@@ -111,6 +111,8 @@ public final class Simulation {
     private final Floor floor;
     private final FleetProgram fleet;
     private final SimulationLimits limits;
+    /** Gravar linha e variáveis de cada robô a cada tick (depurador do replay). */
+    private final boolean trace;
     private final List<Robot> robots = new ArrayList<>();
     private final List<OrderState> orders = new ArrayList<>();
     private final List<Frame> frames = new ArrayList<>();
@@ -139,7 +141,9 @@ public final class Simulation {
     private final Map<Position, Map<Position, Integer>> distances = lru(64);
     private final Map<List<Position>, java.util.Optional<Direction>> firstSteps = lru(4096);
 
-    private Simulation(Scenario scenario, FleetProgram fleet, SimulationLimits limits, Set<String> modules) {
+    private Simulation(Scenario scenario, FleetProgram fleet, SimulationLimits limits, Set<String> modules,
+                       boolean trace) {
+        this.trace = trace;
         this.scenario = scenario;
         this.rules = scenario.rules();
         this.floor = scenario.floor();
@@ -217,7 +221,16 @@ public final class Simulation {
 
     /** Cada robô roda o seu programa (comum + script próprio). */
     public static RunResult run(Scenario scenario, FleetProgram fleet, SimulationLimits limits, Set<String> modules) {
-        return new Simulation(scenario, fleet, limits, modules).execute();
+        return run(scenario, fleet, limits, modules, false);
+    }
+
+    /**
+     * Como {@link #run(Scenario, FleetProgram, SimulationLimits, Set)}; com {@code trace}, cada quadro do replay
+     * leva a linha e as variáveis de cada robô (depurador). Custa mais memória: só para turnos jogados à mão.
+     */
+    public static RunResult run(Scenario scenario, FleetProgram fleet, SimulationLimits limits, Set<String> modules,
+                                boolean trace) {
+        return new Simulation(scenario, fleet, limits, modules, trace).execute();
     }
 
     private RunResult execute() {
@@ -226,8 +239,14 @@ public final class Simulation {
             for (tick = 1; tick <= scenario.maxTicks(); tick++) {
                 tickEvents = new ArrayList<>();
                 for (Robot robot : robots) {
-                    if (!robot.vm.isHalted() && runRobot(robot) instanceof Vm.Paused paused) {
-                        robot.pending = paused;
+                    if (!robot.vm.isHalted()) {
+                        Vm.Status status = runRobot(robot);
+                        if (status instanceof Vm.Paused paused) {
+                            robot.pending = paused;
+                        }
+                        if (trace) {
+                            robot.trace = trace(robot, status instanceof Vm.Paused p ? p.line() : 0);
+                        }
                     }
                 }
                 if (robots.stream().allMatch(r -> r.pending == null)) {
@@ -681,9 +700,39 @@ public final class Simulation {
         return null;
     }
 
+    /** Linha, função e variáveis do robô agora (globais: só as que mudaram desde o último tick dele). */
+    private RunResult.Trace trace(Robot robot, int rawLine) {
+        Map<String, String> changed = null;
+        for (Map.Entry<String, Object> e : robot.vm.globals().entrySet()) {
+            if (GLOBALS.containsKey(e.getKey())) continue;
+            String value = Vm.repr(e.getValue());
+            if (!value.equals(robot.seenGlobals.put(e.getKey(), value))) {
+                if (changed == null) changed = new java.util.TreeMap<>();
+                changed.put(e.getKey(), value);
+            }
+        }
+        Map<String, String> locals = null;
+        String fn = robot.vm.currentFunction();
+        if (fn != null) {
+            locals = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : robot.vm.locals().entrySet()) {
+                locals.put(e.getKey(), Vm.repr(e.getValue()));
+            }
+        }
+        if (rawLine == 0) {
+            return new RunResult.Trace(null, 0, null, changed, null);
+        }
+        return new RunResult.Trace(fleet.scopeOf(rawLine), fleet.localLine(rawLine), fn, changed, locals);
+    }
+
     private Frame snapshot() {
         List<RobotSnapshot> robotStates = robots.stream()
-                .map(r -> new RobotSnapshot(r.id, r.position.x(), r.position.y(), r.holding(), List.copyOf(r.cargo)))
+                .map(r -> {
+                    RobotSnapshot s = new RobotSnapshot(r.id, r.position.x(), r.position.y(), r.holding(),
+                            List.copyOf(r.cargo), r.trace);
+                    r.trace = null;
+                    return s;
+                })
                 .toList();
         List<Integer> delivered = orders.stream().filter(o -> o.deliveredAt != null).map(o -> o.index).toList();
         List<Integer> stockNow = rules.limitedStock() ? shelfOrder.stream().map(this::stockAt).toList() : null;
@@ -716,6 +765,9 @@ public final class Simulation {
         final List<String> cargo = new ArrayList<>();
         Vm vm;
         Vm.Paused pending;
+        /** Depurador: o que o script fez neste tick (vai no próximo quadro) e as globais já enviadas. */
+        RunResult.Trace trace;
+        final Map<String, String> seenGlobals = new HashMap<>();
         /** Consertos que faltam para sair da pane (mutador Quebra); 0 = funcionando. */
         int broken;
 

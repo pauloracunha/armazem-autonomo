@@ -492,4 +492,52 @@ class SimulationTest {
                 .satisfies(e -> assertThat(e.type()).isEqualTo(EventType.RETURN));
         assertThat(result.frames().get(5).stock()).containsExactly(2);
     }
+
+    @Test
+    void depuradorGravaLinhaFuncaoEVariaveisDeCadaTick() {
+        Scenario s = scenario(twoRobots(), 10, new Scenario.Order("caixa", 0, 9, 1));
+        String common = """
+                let passos = 0
+                fn anda(dir, n)
+                  let i = 0
+                  while i < n do
+                    move(dir)
+                    i = i + 1
+                    passos = passos + 1
+                  end
+                end
+                """;
+        FleetProgram fleet = FleetProgram.compile(common, List.of("anda(east, 2)\nlet fim = \"ok\"\nwait()", ""),
+                2, Simulation.natives(Set.of()));
+        RunResult result = Simulation.run(s, fleet, SimulationLimits.DEFAULT, Set.of(), true);
+
+        // quadro 0 é o estado inicial: sem rastro
+        assertThat(result.frames().getFirst().robots().getFirst().trace()).isNull();
+        RunResult.Trace t1 = result.frames().get(1).robots().getFirst().trace();
+        assertThat(t1.scope()).isEqualTo(FleetProgram.Scope.COMMON);
+        assertThat(t1.line()).isEqualTo(5);
+        assertThat(t1.fn()).isEqualTo("anda");
+        assertThat(t1.globals()).containsExactly(Map.entry("passos", "0"));
+        assertThat(t1.locals()).containsExactly(Map.entry("dir", "\"east\""), Map.entry("n", "2"), Map.entry("i", "0"));
+
+        RunResult.Trace t2 = result.frames().get(2).robots().getFirst().trace();
+        assertThat(t2.globals()).containsExactly(Map.entry("passos", "1"));
+        assertThat(t2.locals()).containsEntry("i", "1");
+
+        // de volta ao script do robô, fora de função
+        RunResult.Trace t3 = result.frames().get(3).robots().getFirst().trace();
+        assertThat(t3.scope()).isEqualTo(FleetProgram.Scope.ROBOT);
+        assertThat(t3.line()).isEqualTo(3);
+        assertThat(t3.fn()).isNull();
+        assertThat(t3.locals()).isNull();
+        assertThat(t3.globals()).containsExactly(Map.entry("fim", "\"ok\""), Map.entry("passos", "2"));
+
+        // o robô 1 não tem script próprio: termina no primeiro tick (linha 0)
+        assertThat(result.frames().get(1).robots().get(1).trace().line()).isZero();
+        assertThat(result.frames().get(2).robots().get(1).trace()).isNull();
+
+        // sem pedir o rastro, os quadros não o carregam
+        RunResult plain = Simulation.run(s, fleet, SimulationLimits.DEFAULT, Set.of());
+        assertThat(plain.frames()).allSatisfy(f -> assertThat(f.robots()).allSatisfy(r -> assertThat(r.trace()).isNull()));
+    }
 }
