@@ -12,6 +12,8 @@ import com.armazemautonomo.api.GameDtos.UpgradeView;
 import com.armazemautonomo.api.GameDtos.ContractSummary;
 import com.armazemautonomo.api.GameDtos.ContractView;
 import com.armazemautonomo.api.GameDtos.SyllabusEntry;
+import com.armazemautonomo.auth.AuthWebConfig;
+import com.armazemautonomo.auth.CurrentPlayer;
 import com.armazemautonomo.economy.Contract;
 import com.armazemautonomo.economy.Curriculum;
 import com.armazemautonomo.economy.ShiftGrade;
@@ -27,7 +29,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,13 +37,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * API do jogo. O jogador é identificado pelo cabeçalho {@value #TOKEN}, devolvido ao criar o jogo.
+ * API do jogo. Só joga quem entrou com o Google: o cabeçalho {@value #TOKEN} leva o token de sessão
+ * (veja {@link com.armazemautonomo.auth.AuthService}). O jogador nasce no primeiro login.
  */
 @RestController
 @RequestMapping("/api/players")
 public class GameController {
 
-    static final String TOKEN = "X-Player-Token";
+    static final String TOKEN = AuthWebConfig.TOKEN_HEADER;
 
     private final PlayerService service;
 
@@ -50,31 +52,25 @@ public class GameController {
         this.service = service;
     }
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public PlayerState create() {
-        return state(service.create());
-    }
-
     @GetMapping("/me")
-    public PlayerState me(@RequestHeader(TOKEN) UUID token) {
+    public PlayerState me(@CurrentPlayer UUID token) {
         return state(service.get(token));
     }
 
     @PostMapping("/me/upgrades/{upgradeId}")
-    public PlayerState purchase(@RequestHeader(TOKEN) UUID token, @PathVariable String upgradeId) {
+    public PlayerState purchase(@CurrentPlayer UUID token, @PathVariable String upgradeId) {
         service.purchase(token, upgradeId);
         return state(service.get(token));
     }
 
     @PostMapping("/me/branches")
-    public PlayerState openBranch(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody GameDtos.BranchRequest request) {
+    public PlayerState openBranch(@CurrentPlayer UUID token, @Valid @RequestBody GameDtos.BranchRequest request) {
         service.openBranch(token, request.mutators());
         return state(service.get(token));
     }
 
     @PostMapping("/me/shifts")
-    public ShiftResponse runShift(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody ShiftRequest request) {
+    public ShiftResponse runShift(@CurrentPlayer UUID token, @Valid @RequestBody ShiftRequest request) {
         PlayerService.ShiftOutcome outcome = service.runShift(token, request.code(), request.robots(), request.mode());
         Scenario scenario = outcome.scenario();
         return new ShiftResponse(outcome.mode(), outcome.number(),
@@ -89,13 +85,13 @@ public class GameController {
 
     /** Paga os turnos automáticos desde a última atividade (o cliente chama ao abrir o jogo). */
     @PostMapping("/me/away")
-    public PlayerService.AwayReport away(@RequestHeader(TOKEN) UUID token) {
+    public PlayerService.AwayReport away(@CurrentPlayer UUID token) {
         return service.collectAway(token);
     }
 
     @PutMapping("/me/code")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void saveCode(@RequestHeader(TOKEN) UUID token, @Valid @RequestBody CodeRequest request) {
+    public void saveCode(@CurrentPlayer UUID token, @Valid @RequestBody CodeRequest request) {
         service.saveCode(token, request.code(), request.robots(),
                 request.mode() == null || request.mode() == PlayerService.Mode.DAILY
                         ? PlayerService.Mode.FREE : request.mode());
@@ -106,7 +102,9 @@ public class GameController {
         Set<String> done = player.getContracts();
         Contract current = Curriculum.current(done).orElse(null);
         Set<String> learned = Curriculum.learned(done);
-        return new PlayerState(player.getId(), player.getMoney(), player.getShifts() + 1,
+        // o id só serve de token para convidado; conta Google usa o token de sessão
+        return new PlayerState(GameDtos.AccountView.of(player),
+                player.getMoney(), player.getShifts() + 1,
                 service.bestEarnings(player.getId()), service.bestTicks(player.getId()),
                 player.getCode(), player.getRobotScripts(),
                 player.getContractCode(), player.getContractScripts(),

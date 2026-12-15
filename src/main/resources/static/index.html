@@ -32,6 +32,7 @@
     <button class="pbtn" id="btn-shop" hidden>▲ Melhorias <span class="badge" id="shop-badge" hidden></span></button>
     <button class="pbtn" id="btn-shift" hidden>▶ Turno</button>
     <button class="pbtn" id="btn-manual">? Manual</button>
+    <button class="pbtn icon" id="btn-account" aria-label="Conta" title="Conta" hidden>👤</button>
     <button class="pbtn icon" id="btn-contrast" aria-label="Alto contraste" aria-pressed="false">◐</button>
     <button class="pbtn icon" id="btn-sound" aria-label="Som">♪</button>
   </nav>
@@ -44,8 +45,13 @@
     <p class="kicker">um jogo de programação</p>
     <h1 class="title-logo">ARMAZÉM<br><span>AUTÔNOMO</span></h1>
     <p class="pitch">Aprenda a programar um comando por vez.<br>Cumpra contratos, ganhe dinheiro e faça o armazém crescer.</p>
-    <button class="pbtn big primary" id="btn-play">▶ JOGAR</button>
-    <p class="press">pressione <kbd>ENTER</kbd></p>
+    <button class="pbtn big primary" id="btn-play" hidden>▶ JOGAR</button>
+    <p class="press" id="press-enter" hidden>pressione <kbd>ENTER</kbd></p>
+    <div class="login-box" id="login-box">
+      <p class="login-text" id="login-text"></p>
+      <div class="google-button" id="google-button-title"></div>
+      <button class="pbtn small" id="btn-logout-title" hidden>Sair</button>
+    </div>
   </div>
 </section>
 

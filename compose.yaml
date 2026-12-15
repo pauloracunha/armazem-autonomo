@@ -11,6 +11,8 @@ services:
       DB_NAME: ${DB_NAME:-armazem}
       DB_USER: ${DB_USER:-armazem}
       DB_PASSWORD: ${DB_PASSWORD:-armazem}
+      # login com Google: ID do cliente OAuth (tipo "Aplicativo da Web"); vazio desliga o botão
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     depends_on:
       db:
         condition: service_healthy

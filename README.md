@@ -151,8 +151,26 @@ docker compose run --rm test     # roda os testes dentro do container
 | `APP_PORT` | `8085` | porta no host |
 | `APP_BIND` | `127.0.0.1` | use `0.0.0.0` para acessar de outro aparelho da rede |
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `armazem` | banco PostgreSQL (serviço `db`, dados no volume `db-data`) |
+| `GOOGLE_CLIENT_ID` | vazio | ID do cliente OAuth do login com Google; **obrigatório para jogar** |
 
 A imagem usa build multi-stage (JDK para compilar, só JRE para rodar), roda sem root e tem healthcheck.
+
+### Login com Google
+
+Só joga quem entrou com o Google: sem `GOOGLE_CLIENT_ID` a tela inicial não deixa ninguém entrar. Para configurar:
+
+1. No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), crie uma credencial
+   **ID do cliente OAuth** do tipo **Aplicativo da Web** (configure antes a tela de consentimento OAuth).
+2. Em **Origens JavaScript autorizadas**, adicione o endereço do jogo, por exemplo `http://localhost:8085`
+   e o domínio de produção (com `https://`). Não precisa de URI de redirecionamento.
+3. Suba o app com o ID: `GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com docker compose up -d --build`
+   (ou ponha a variável num arquivo `.env` ao lado do `compose.yaml`).
+
+Como funciona: o botão do Google Identity Services entrega um ID token ao navegador; o servidor confere
+assinatura, emissor, público e validade com a biblioteca oficial do Google e devolve um token de sessão
+(o banco guarda só o hash). O primeiro login cria o armazém da conta. Convidados de antes do login
+obrigatório não jogam mais pelo id, mas o navegador manda esse id no login e o armazém dele passa para a
+conta (se a conta já tinha armazém, ela abre o dela).
 
 ### Sem Docker
 
@@ -168,7 +186,6 @@ Requisitos: **JDK 25** e um PostgreSQL acessível (variáveis `DB_HOST`, `DB_POR
 
 | Método | Rota | Descrição |
 |---|---|---|
-| POST | `/api/players` | Cria um jogador anônimo; devolve o estado com o `token` |
 | GET | `/api/players/me` | Saldo, armazém, prévia do próximo turno, árvore e histórico |
 | POST | `/api/players/me/upgrades/{id}` | Compra uma melhoria (409 se faltar saldo ou requisito) |
 | POST | `/api/players/me/shifts` | Executa `{ "code": comum, "robots": [...], "mode": "CONTRACT" \| "FREE" \| "DAILY" }`: o contrato atual, um turno livre ou o desafio do dia; devolve pagamento + replay (+ medalhas e posição no ranking) |
@@ -176,8 +193,12 @@ Requisitos: **JDK 25** e um PostgreSQL acessível (variáveis `DB_HOST`, `DB_POR
 | POST | `/api/players/me/away` | Paga os turnos automáticos desde a última atividade |
 | PUT | `/api/players/me/code` | Salva os scripts (comum + por robô) |
 | GET | `/api/demo` | Turno de demonstração da tela inicial |
+| GET | `/api/auth/config` | `{ "googleClientId" }`, nulo se o login com Google estiver desligado |
+| POST | `/api/auth/google` | Entra com `{ "credential": idToken }`; cria o jogador no primeiro login; com o `X-Player-Token` de um convidado antigo, leva o progresso dele; devolve `{ token, outcome, guestLeftBehind }` |
+| POST | `/api/auth/logout` | Encerra a sessão deste navegador |
 
-As rotas `/me` usam o cabeçalho `X-Player-Token`.
+As rotas `/me` usam o cabeçalho `X-Player-Token` com o token de sessão do login com Google. Sem sessão
+válida respondem 401.
 
 ## A linguagem
 
