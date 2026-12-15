@@ -3,6 +3,7 @@ package com.armazemautonomo.auth;
 import com.armazemautonomo.player.Player;
 import com.armazemautonomo.player.PlayerRepository;
 import com.armazemautonomo.player.PlayerService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -28,6 +30,9 @@ public class AuthService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** Folga para renovar o último uso da sessão: evita uma escrita no banco a cada requisição. */
+    private static final Duration TOUCH_EVERY = Duration.ofHours(1);
+
     /** Como terminou o login: conta que já existia, convidado vinculado agora ou jogador novo. */
     public enum Outcome { RETURNING, LINKED, CREATED }
 
@@ -42,14 +47,22 @@ public class AuthService {
     private final PlayerService playerService;
     private final PlayerSessionRepository sessions;
     private final Clock clock;
+    private final Duration sessionTtl;
 
     public AuthService(GoogleTokenVerifier google, PlayerRepository players, PlayerService playerService,
-                       PlayerSessionRepository sessions, Clock clock) {
+                       PlayerSessionRepository sessions, Clock clock,
+                       @Value("${auth.session-ttl:60d}") Duration sessionTtl) {
         this.google = google;
         this.players = players;
         this.playerService = playerService;
         this.sessions = sessions;
         this.clock = clock;
+        this.sessionTtl = sessionTtl;
+    }
+
+    /** Quanto tempo uma sessão vale sem uso. */
+    public Duration sessionTtl() {
+        return sessionTtl;
     }
 
     /** ID do cliente OAuth para o botão do navegador; nulo se o login com Google estiver desligado. */
@@ -57,8 +70,11 @@ public class AuthService {
         return google.clientId();
     }
 
-    /** O jogador do token de sessão, ou 401 para quem não entrou com o Google. */
-    @Transactional(readOnly = true)
+    /**
+     * O jogador do token de sessão, ou 401 para quem não entrou com o Google. A sessão parada há mais de
+     * {@code auth.session-ttl} expira (e é apagada); o uso renova o prazo.
+     */
+    @Transactional(noRollbackFor = UnauthorizedException.class)
     public UUID resolve(String token) {
         if (token == null || token.isBlank()) {
             throw new UnauthorizedException("Entre com o Google para jogar.");
@@ -67,8 +83,17 @@ public class AuthService {
             // id de convidado da época antes do login obrigatório: não joga, mas o login leva o armazém junto
             throw new UnauthorizedException("Entre com o Google para jogar: o armazém deste navegador vai junto para a sua conta.");
         }
-        return sessions.findById(hash(token)).map(PlayerSession::getPlayerId)
+        PlayerSession session = sessions.findById(hash(token))
                 .orElseThrow(() -> new UnauthorizedException("Sua sessão terminou: entre com o Google de novo."));
+        Instant now = Instant.now(clock);
+        if (session.getLastUsedAt().plus(sessionTtl).isBefore(now)) {
+            sessions.delete(session);
+            throw new UnauthorizedException("Sua sessão expirou: entre com o Google de novo.");
+        }
+        if (session.getLastUsedAt().plus(TOUCH_EVERY).isBefore(now)) {
+            session.touch(now);
+        }
+        return session.getPlayerId();
     }
 
     /**

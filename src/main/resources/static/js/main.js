@@ -613,8 +613,34 @@ function accountDialog() {
         ${account?.email ? `<br><span class="dim">${escapeHtml(account.email)}</span>` : ""}</p>
       <p class="brief-text">Seu armazém fica salvo na conta: entre com ela em qualquer aparelho para continuar.</p>
     </div>
-    <div class="modal-actions"><button class="pbtn" data-action="logout">Sair</button>
-      <button class="pbtn primary" data-action="ok">OK</button></div>`, { logout });
+    <div class="modal-actions"><button class="pbtn link-danger" data-action="delete">Excluir conta</button>
+      <button class="pbtn" data-action="logout">Sair</button>
+      <button class="pbtn primary" data-action="ok">OK</button></div>`, { logout, delete: confirmDeleteAccount });
+}
+
+function confirmDeleteAccount() {
+  openModal(`<h2 class="modal-title">Excluir conta?</h2>
+    <div class="account-card">
+      <p class="brief-text">Isto apaga <b>para sempre</b> o seu armazém: dinheiro, melhorias, filiais, códigos,
+        medalhas e posições no ranking, além do nome e do e-mail guardados da sua conta Google.</p>
+      <p class="brief-text">Não tem como desfazer. Se entrar com o Google de novo, começa do zero.</p>
+    </div>
+    <div class="modal-actions"><button class="pbtn danger" data-action="delete">Excluir para sempre</button>
+      <button class="pbtn primary" data-action="ok">Cancelar</button></div>`, { delete: deleteAccount });
+}
+
+async function deleteAccount() {
+  clearTimeout(saveTimer);
+  const { ok, body } = await playerApi("/me", { method: "DELETE" });
+  if (!ok) {
+    toast(body.detail ?? "Não foi possível excluir a conta");
+    return;
+  }
+  localStorage.removeItem(TOKEN_KEY);
+  if (window.google?.accounts?.id) google.accounts.id.disableAutoSelect();
+  sessionStorage.setItem(FLASH_KEY, "Conta excluída. Seus dados foram apagados.");
+  location.hash = "";
+  location.reload();
 }
 
 function showFlash() {

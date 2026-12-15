@@ -11,7 +11,7 @@ services:
       DB_NAME: ${DB_NAME:-armazem}
       DB_USER: ${DB_USER:-armazem}
       DB_PASSWORD: ${DB_PASSWORD:-armazem}
-      # login com Google: ID do cliente OAuth (tipo "Aplicativo da Web"); vazio desliga o botão
+      # login com Google: ID do cliente OAuth (tipo "Aplicativo da Web"); obrigatório para jogar
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     depends_on:
       db:
@@ -34,7 +34,7 @@ services:
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U armazem -d armazem"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 3s
       retries: 10

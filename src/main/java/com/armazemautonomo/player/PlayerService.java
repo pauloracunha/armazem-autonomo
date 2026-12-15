@@ -99,6 +99,12 @@ public class PlayerService {
         return players.findById(id).orElseThrow(PlayerNotFoundException::new);
     }
 
+    /** Exclui a conta: o jogador e tudo dele (turnos, compras, ranking, sessões) somem do banco. */
+    @Transactional
+    public void delete(UUID id) {
+        players.delete(get(id));
+    }
+
     @Transactional(readOnly = true)
     public List<ShiftRecord> history(UUID id) {
         return shifts.findTop10ByPlayerIdOrderByNumberDesc(id);

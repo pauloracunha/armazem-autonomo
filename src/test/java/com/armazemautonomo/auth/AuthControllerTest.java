@@ -13,10 +13,13 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,6 +48,9 @@ class AuthControllerTest {
 
     @Autowired
     PlayerService playerService;
+
+    @Autowired
+    Housekeeping housekeeping;
 
     /** Convidado de antes do login obrigatório: o navegador guarda o id dele como token. */
     private String guest() {
@@ -130,5 +136,62 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.detail").value("Não foi possível confirmar o login do Google. Tente de novo."));
         mvc.perform(post("/api/auth/google").contentType(MediaType.APPLICATION_JSON).content("{\"credential\":\"\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    private void lastUsed(String token, Instant at) {
+        PlayerSession session = sessions.findById(AuthService.hash(token)).orElseThrow();
+        session.touch(at);
+        sessions.save(session);
+    }
+
+    @Test
+    void sessaoParadaAlemDoPrazoExpiraEOUsoRenovaOPrazo() throws Exception {
+        String old = token(login("ok:" + sub, null), "CREATED");
+        lastUsed(old, Instant.now().minus(Duration.ofDays(61)));
+        mvc.perform(get("/api/players/me").header("X-Player-Token", old))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail", containsString("expirou")));
+        assertThat(sessions.findById(AuthService.hash(old))).isEmpty();
+
+        String fresh = token(login("ok:" + sub, null), "RETURNING");
+        Instant twoHoursAgo = Instant.now().minus(Duration.ofHours(2));
+        lastUsed(fresh, twoHoursAgo);
+        mvc.perform(get("/api/players/me").header("X-Player-Token", fresh)).andExpect(status().isOk());
+        assertThat(sessions.findById(AuthService.hash(fresh))).get()
+                .extracting(PlayerSession::getLastUsedAt).matches(t -> t.isAfter(twoHoursAgo.plusSeconds(3600)));
+    }
+
+    @Test
+    void faxinaApagaSessoesVencidasEConvidadosParados() throws Exception {
+        String expired = token(login("ok:" + sub, null), "CREATED");
+        lastUsed(expired, Instant.now().minus(Duration.ofDays(90)));
+        var idle = playerService.create();
+        idle.touch(Instant.now().minus(Duration.ofDays(200)));
+        players.save(idle);
+        String recent = guest();
+        var idleLinked = players.findByGoogleSub(sub).orElseThrow();
+        idleLinked.touch(Instant.now().minus(Duration.ofDays(400)));
+        players.save(idleLinked);
+
+        housekeeping.run();
+
+        assertThat(sessions.findById(AuthService.hash(expired))).isEmpty();
+        assertThat(players.findById(idle.getId())).isEmpty();
+        assertThat(players.findById(UUID.fromString(recent))).isPresent();
+        // conta Google nunca é apagada pela faxina, por mais parada que esteja
+        assertThat(players.findById(idleLinked.getId())).isPresent();
+    }
+
+    @Test
+    void excluirContaApagaOJogadorESuasSessoes() throws Exception {
+        String session = token(login("ok:" + sub, null), "CREATED");
+        UUID id = players.findByGoogleSub(sub).orElseThrow().getId();
+        mvc.perform(post("/api/players/me/away").header("X-Player-Token", session)).andExpect(status().isOk());
+        mvc.perform(delete("/api/players/me").header("X-Player-Token", session)).andExpect(status().isNoContent());
+        assertThat(players.findById(id)).isEmpty();
+        assertThat(sessions.findById(AuthService.hash(session))).isEmpty();
+        mvc.perform(get("/api/players/me").header("X-Player-Token", session)).andExpect(status().isUnauthorized());
+        // a mesma conta Google pode começar de novo
+        token(login("ok:" + sub, null), "CREATED");
     }
 }
