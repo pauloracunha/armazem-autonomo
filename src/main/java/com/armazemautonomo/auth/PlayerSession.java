@@ -23,6 +23,10 @@ public class PlayerSession {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** Último uso (com folga de uma hora, para não gravar a cada requisição). */
+    @Column(name = "last_used_at", nullable = false)
+    private Instant lastUsedAt;
+
     protected PlayerSession() {
     }
 
@@ -30,9 +34,18 @@ public class PlayerSession {
         this.tokenHash = tokenHash;
         this.playerId = playerId;
         this.createdAt = createdAt;
+        this.lastUsedAt = createdAt;
     }
 
     public UUID getPlayerId() {
         return playerId;
+    }
+
+    public Instant getLastUsedAt() {
+        return lastUsedAt;
+    }
+
+    public void touch(Instant at) {
+        lastUsedAt = at;
     }
 }

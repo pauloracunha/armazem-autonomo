@@ -76,6 +76,13 @@ canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: bloc
 }
 .pbtn.primary:hover:not(:disabled) { background: #ffd23a; }
 .pbtn.primary:active:not(:disabled) { box-shadow: var(--notch), inset 3px 3px 0 var(--yellow-dark); }
+.pbtn.danger {
+  background: var(--red); color: #1a0705;
+  box-shadow: var(--notch), inset -3px -3px 0 #a8352b, inset 3px 3px 0 #ff8a7f;
+}
+.pbtn.danger:hover:not(:disabled) { background: #ff6f62; }
+.pbtn.link-danger { background: none; box-shadow: none; color: var(--red); font-size: 13px; text-decoration: underline; }
+.pbtn.link-danger:hover:not(:disabled) { background: none; color: #ff8a7f; }
 .pbtn.small { font-size: 13px; padding: 6px 10px; }
 .pbtn.icon { min-width: 40px; padding: 8px 10px; }
 .pbtn.big { font: 17px/1.2 var(--arcade); padding: 16px 22px; }

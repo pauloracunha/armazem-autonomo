@@ -24,6 +24,7 @@ import com.armazemautonomo.player.PlayerService;
 import com.armazemautonomo.sim.Scenario;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,6 +56,13 @@ public class GameController {
     @GetMapping("/me")
     public PlayerState me(@CurrentPlayer UUID token) {
         return state(service.get(token));
+    }
+
+    /** Exclui a conta e todo o progresso. Não tem volta. */
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAccount(@CurrentPlayer UUID token) {
+        service.delete(token);
     }
 
     @PostMapping("/me/upgrades/{upgradeId}")

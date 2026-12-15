@@ -172,6 +172,32 @@ assinatura, emissor, público e validade com a biblioteca oficial do Google e de
 obrigatório não jogam mais pelo id, mas o navegador manda esse id no login e o armazém dele passa para a
 conta (se a conta já tinha armazém, ela abre o dela).
 
+### Produção
+
+`compose.prod.yaml` soma ao `compose.yaml`: Caddy na frente com HTTPS automático (Let's Encrypt), app sem
+porta exposta no host, logs com rotação e backup diário do banco.
+
+1. Servidor com Docker, domínio apontando (registro A/AAAA) para ele e portas 80 e 443 abertas.
+2. `cp .env.example .env` e preencha `DOMAIN`, `DB_PASSWORD` (senha longa) e `GOOGLE_CLIENT_ID`. Sem eles o
+   compose não sobe. No Google Cloud, a origem autorizada é `https://` + `DOMAIN`.
+3. `docker compose -f compose.yaml -f compose.prod.yaml up -d --build`
+
+O serviço `backup` grava um `pg_dump` por dia em `./backups` e apaga os com mais de `BACKUP_KEEP_DAYS` dias
+(padrão 14). **Copie essa pasta para fora do servidor** (rclone, rsync, etc.). Para restaurar:
+`docker compose exec -T db pg_restore -U armazem -d armazem --clean < backups/armazem-AAAAMMDD-HHMMSS.dump`.
+
+Proteções do app:
+
+- **Limites por minuto** (`rate.*` em `application.properties`): 300 requisições por IP, 10 logins por IP e
+  30 turnos por sessão. Passou: 429 com `Retry-After`.
+- **Sessões** expiram após `SESSION_TTL` (padrão 60 dias) sem uso. Uma faxina diária (4h30 UTC) apaga as
+  vencidas e os convidados antigos parados há mais de 180 dias (contas Google nunca são apagadas por ela).
+- **Cabeçalhos**: CSP (só o próprio site, Google Fonts e o login do Google), `nosniff`, `frame-ancestors
+  'none'`, `Referrer-Policy` e HSTS quando a requisição chega por HTTPS.
+- **Excluir conta**: no botão de conta, apaga o jogador e tudo dele (`DELETE /api/players/me`).
+- `FORWARD_HEADERS=framework` (já ligado no `compose.prod.yaml`) faz o app ler o IP real do
+  `X-Forwarded-For` do Caddy. Não ligue sem um proxy na frente: o cliente poderia forjar o IP.
+
 ### Sem Docker
 
 Requisitos: **JDK 25** e um PostgreSQL acessível (variáveis `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
@@ -187,6 +213,7 @@ Requisitos: **JDK 25** e um PostgreSQL acessível (variáveis `DB_HOST`, `DB_POR
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/api/players/me` | Saldo, armazém, prévia do próximo turno, árvore e histórico |
+| DELETE | `/api/players/me` | Exclui a conta e todo o progresso |
 | POST | `/api/players/me/upgrades/{id}` | Compra uma melhoria (409 se faltar saldo ou requisito) |
 | POST | `/api/players/me/shifts` | Executa `{ "code": comum, "robots": [...], "mode": "CONTRACT" \| "FREE" \| "DAILY" }`: o contrato atual, um turno livre ou o desafio do dia; devolve pagamento + replay (+ medalhas e posição no ranking) |
 | POST | `/api/players/me/branches` | Abre uma filial com `{ "mutators": [...] }` |
