@@ -606,3 +606,7 @@ body[data-contrast="high"] .pbtn:focus-visible { outline-width: 4px; }
 .account-card { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .account-card .google-button { align-self: flex-start; }
 .account-card .dim { color: var(--muted); font-size: 14px; }
+
+/* links de privacidade e termos */
+.legal-links { font-size: 12px; color: var(--muted); margin: 14px 0 0; line-height: 1.5; }
+.legal-links a { color: var(--cyan); }

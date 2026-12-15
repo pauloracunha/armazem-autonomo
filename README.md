@@ -152,6 +152,7 @@ docker compose run --rm test     # roda os testes dentro do container
 | `APP_BIND` | `127.0.0.1` | use `0.0.0.0` para acessar de outro aparelho da rede |
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `armazem` | banco PostgreSQL (serviço `db`, dados no volume `db-data`) |
 | `GOOGLE_CLIENT_ID` | vazio | ID do cliente OAuth do login com Google; **obrigatório para jogar** |
+| `LEGAL_OPERATOR` / `LEGAL_EMAIL` | vazio | responsável pelo jogo e e-mail de contato, mostrados na política de privacidade e nos termos; vazio deixa as páginas marcadas como rascunho |
 
 A imagem usa build multi-stage (JDK para compilar, só JRE para rodar), roda sem root e tem healthcheck.
 
@@ -178,9 +179,13 @@ conta (se a conta já tinha armazém, ela abre o dela).
 porta exposta no host, logs com rotação e backup diário do banco.
 
 1. Servidor com Docker, domínio apontando (registro A/AAAA) para ele e portas 80 e 443 abertas.
-2. `cp .env.example .env` e preencha `DOMAIN`, `DB_PASSWORD` (senha longa) e `GOOGLE_CLIENT_ID`. Sem eles o
-   compose não sobe. No Google Cloud, a origem autorizada é `https://` + `DOMAIN`.
+2. `cp .env.example .env` e preencha `DOMAIN`, `DB_PASSWORD` (senha longa), `GOOGLE_CLIENT_ID`, `LEGAL_OPERATOR`
+   e `LEGAL_EMAIL`. Sem eles o compose não sobe. No Google Cloud, a origem autorizada é `https://` + `DOMAIN`.
 3. `docker compose -f compose.yaml -f compose.prod.yaml up -d --build`
+
+Na tela de consentimento OAuth do Google, use `https://DOMAIN/privacidade.html` e `https://DOMAIN/termos.html`
+como links da política de privacidade e dos termos. Os textos são um rascunho: revise antes de publicar,
+de preferência com alguém da área jurídica.
 
 O serviço `backup` grava um `pg_dump` por dia em `./backups` e apaga os com mais de `BACKUP_KEEP_DAYS` dias
 (padrão 14). **Copie essa pasta para fora do servidor** (rclone, rsync, etc.). Para restaurar:

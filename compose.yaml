@@ -13,6 +13,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-armazem}
       # login com Google: ID do cliente OAuth (tipo "Aplicativo da Web"); obrigatório para jogar
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # quem responde pelo jogo nas páginas de privacidade e termos
+      LEGAL_OPERATOR: ${LEGAL_OPERATOR:-}
+      LEGAL_EMAIL: ${LEGAL_EMAIL:-}
     depends_on:
       db:
         condition: service_healthy
