@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.context.annotation.Import(com.armazemautonomo.auth.FakeGoogle.class)
 class GameControllerTest {
 
     /** Relógio fixo: o desafio do dia sai sempre o mesmo (14/12/2026, sem mutador). */
@@ -64,12 +65,20 @@ class GameControllerTest {
     @Autowired
     PlayerRepository players;
 
+    @Autowired
+    com.armazemautonomo.auth.PlayerSessionRepository sessions;
+
     String token;
+
+    /** Id do jogador da sessão {@link #token}. */
+    UUID playerId;
 
     @BeforeEach
     void novoJogador() throws Exception {
-        String body = mvc.perform(post("/api/players"))
-                .andExpect(status().isCreated())
+        token = com.armazemautonomo.auth.FakeGoogle.newPlayer(mvc);
+        playerId = com.armazemautonomo.auth.FakeGoogle.playerOf(sessions, token);
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.money").value(0))
                 .andExpect(jsonPath("$.contract.id").value("c01"))
                 .andExpect(jsonPath("$.contract.unlocks[0]").value("move"))
@@ -78,9 +87,7 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.contractRobots.length()").value(1))
                 .andExpect(jsonPath("$.robotScripts.length()").value(0))
                 .andExpect(jsonPath("$.starterRobot", containsString("while true do")))
-                .andExpect(jsonPath("$.starterRobot", org.hamcrest.Matchers.not(containsString("let "))))
-                .andReturn().getResponse().getContentAsString();
-        token = JsonPath.read(body, "$.token");
+                .andExpect(jsonPath("$.starterRobot", org.hamcrest.Matchers.not(containsString("let "))));
     }
 
     ResultActions play(String common, List<String> robots, String mode) throws Exception {
@@ -182,7 +189,7 @@ class GameControllerTest {
 
     @Test
     void melhoriaContinuaSobeDeNivelEFicaMaisCara() throws Exception {
-        UUID id = UUID.fromString(token);
+        UUID id = playerId;
         Player player = players.findById(id).orElseThrow();
         player.earn(1000);
         player.buy("turno-longo", 0);
@@ -208,7 +215,7 @@ class GameControllerTest {
 
     @Test
     void roboExtraPrecisaDeVagaNoGalpao() throws Exception {
-        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        Player player = players.findById(playerId).orElseThrow();
         player.earn(100_000);
         for (String id : List.of("galpao-2", "galpao-3", "robo-2", "robo-3", "robo-4", "estantes-1", "estantes-2")) {
             player.buy(id, 0);
@@ -230,7 +237,7 @@ class GameControllerTest {
 
     @Test
     void filialNovaZeraOGalpaoEGuardaOPrestigio() throws Exception {
-        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        Player player = players.findById(playerId).orElseThrow();
         for (String id : List.of("galpao-2", "galpao-3", "robo-2", "garra-2", "scanner", "gps")) {
             player.buy(id, 0);
         }
@@ -241,7 +248,7 @@ class GameControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail", containsString("faltam $10000")));
 
-        player = players.findById(UUID.fromString(token)).orElseThrow();
+        player = players.findById(playerId).orElseThrow();
         player.earnShift(10_000);
         players.save(player);
         mvc.perform(get("/api/players/me").header("X-Player-Token", token))
@@ -291,7 +298,7 @@ class GameControllerTest {
 
     /** Todos os contratos concluídos, sem mexer no saldo: libera turno livre, desafio e todo o vocabulário. */
     Player graduate() {
-        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        Player player = players.findById(playerId).orElseThrow();
         com.armazemautonomo.economy.Curriculum.all().forEach(c -> player.completeContract(c.id(), 0));
         return players.save(player);
     }
@@ -306,7 +313,7 @@ class GameControllerTest {
         mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
                 .andExpect(jsonPath("$.shifts").value(0));
 
-        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        Player player = players.findById(playerId).orElseThrow();
         long before = player.getMoney();
         player.touch(clock.instant().minus(java.time.Duration.ofMinutes(185)));
         players.save(player);
@@ -325,7 +332,7 @@ class GameControllerTest {
         mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
                 .andExpect(jsonPath("$.shifts").value(0));
 
-        player = players.findById(UUID.fromString(token)).orElseThrow();
+        player = players.findById(playerId).orElseThrow();
         player.touch(clock.instant().minus(java.time.Duration.ofDays(3)));
         players.save(player);
         mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
@@ -340,7 +347,7 @@ class GameControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON.writeValueAsString(Map.of("code", "", "robots", List.of("move("), "mode", "FREE"))))
                 .andExpect(status().isNoContent());
-        Player player = players.findById(UUID.fromString(token)).orElseThrow();
+        Player player = players.findById(playerId).orElseThrow();
         player.touch(clock.instant().minus(java.time.Duration.ofHours(1)));
         players.save(player);
         mvc.perform(post("/api/players/me/away").header("X-Player-Token", token))
@@ -424,7 +431,7 @@ class GameControllerTest {
     @Test
     void tokenDesconhecidoOuAusente() throws Exception {
         mvc.perform(get("/api/players/me").header("X-Player-Token", "00000000-0000-0000-0000-000000000000"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/players/me")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/players/me").header("X-Player-Token", "nao-e-um-token")).andExpect(status().isUnauthorized());
     }

@@ -1,5 +1,5 @@
 // Fluxo do jogo: título → turno (código, execução no servidor, replay) ⇄ árvore de melhorias.
-// O dinheiro e as compras vivem no servidor; o navegador só guarda o token do jogador.
+// O dinheiro e as compras vivem no servidor; o navegador só guarda o token da sessão do Google.
 
 import { Scene, ROBOT_COLORS } from "./renderer.js";
 import { sfx, toggleMute, isMuted } from "./audio.js";
@@ -239,30 +239,30 @@ function playerApi(path, options = {}) {
   return api(`/api/players${path}`, { ...options, headers: { "X-Player-Token": localStorage.getItem(TOKEN_KEY) ?? "" } });
 }
 
-/** Recupera o jogador salvo neste navegador ou cria um novo (convidado). */
+/** Erro de quem precisa entrar com o Google: a tela volta ao título, onde fica o botão. */
+function authError(detail) {
+  sessionStorage.setItem(FLASH_KEY, detail);
+  const err = new Error(detail);
+  err.auth = true;
+  return err;
+}
+
+/** O jogador da sessão do Google deste navegador. Sem sessão não há jogo. */
 async function ensurePlayer() {
   if (state.player) return state.player;
-  if (localStorage.getItem(TOKEN_KEY)) {
-    const { ok, status, body } = await playerApi("/me");
-    if (ok) return applyPlayer(body);
-    if (status === 401) {
-      // sessão do Google terminou (ou o convidado virou conta Google): pede o login em vez de criar outro jogo
-      localStorage.removeItem(TOKEN_KEY);
-      sessionStorage.setItem(FLASH_KEY, body.detail ?? "Entre com o Google de novo.");
-      const err = new Error(body.detail ?? "Entre com o Google de novo.");
-      err.auth = true;
-      throw err;
-    }
+  if (!isSignedIn()) throw authError("Entre com o Google para jogar.");
+  const { ok, status, body } = await playerApi("/me");
+  if (ok) return applyPlayer(body);
+  if (status === 401) {
+    localStorage.removeItem(TOKEN_KEY);
+    throw authError(body.detail ?? "Entre com o Google de novo.");
   }
-  const { ok, body } = await api("/api/players", { method: "POST" });
-  if (!ok) throw new Error(body.detail ?? "Não foi possível criar o jogo");
-  localStorage.setItem(TOKEN_KEY, body.token);
-  return applyPlayer(body);
+  throw new Error(body.detail ?? "Não foi possível abrir o jogo");
 }
 
 function applyPlayer(p) {
   state.player = p;
-  loadGoogle().then((hasGoogle) => { $("btn-account").hidden = !hasGoogle && p.account.guest; });
+  $("btn-account").hidden = false;
   // modo válido: contrato enquanto houver; turno livre só depois de liberado
   if (!state.mode || (state.mode === "CONTRACT" && !p.contract) || (state.mode !== "CONTRACT" && !p.freeShifts)) {
     state.mode = p.contract ? "CONTRACT" : "FREE";
@@ -528,11 +528,7 @@ function renderGoogleButton(el) {
 
 /** O Google devolveu o ID token: o servidor confere e responde com o token de sessão. */
 async function onGoogleCredential(response) {
-  // o código do convidado vai junto para a conta: salva o que estiver pendente antes
-  if (state.player) {
-    clearTimeout(saveTimer);
-    await saveScripts();
-  }
+  // um id de convidado antigo neste navegador vai junto: o armazém dele passa para a conta
   const { ok, body } = await api("/api/auth/google", {
     method: "POST",
     body: { credential: response.credential },
@@ -548,9 +544,10 @@ async function onGoogleCredential(response) {
     RETURNING: body.guestLeftBehind
       ? "Bem-vindo de volta! Esta conta já tinha um armazém: o progresso de convidado deste navegador ficou de fora."
       : "Bem-vindo de volta!",
-    CREATED: "Conta criada! Seu armazém fica salvo na sua conta Google.",
+    CREATED: "Bem-vindo! Seu armazém fica salvo na sua conta Google.",
   };
   sessionStorage.setItem(FLASH_KEY, messages[body.outcome] ?? "Você entrou com o Google.");
+  location.hash = "#turno";
   location.reload();
 }
 
@@ -567,54 +564,57 @@ async function logout() {
   location.reload();
 }
 
+/** Token antigo de convidado (o id do jogador): não abre o jogo, só vai junto no login. */
 const isGuestToken = (t) => /^[0-9a-f-]{36}$/i.test(t ?? "");
-
-/** Caixa de login da tela inicial: botão do Google para quem não entrou; nome e "Sair" para quem entrou. */
-async function renderLoginBox() {
+const isSignedIn = () => {
   const token = localStorage.getItem(TOKEN_KEY);
-  const signedIn = token && !isGuestToken(token);
-  const hasGoogle = await loadGoogle();
-  $("login-box").hidden = !hasGoogle && !signedIn;
-  $("btn-account").hidden = !hasGoogle && !signedIn;
-  if (signedIn) {
-    const account = state.player?.account;
-    $("login-text").innerHTML = account
-      ? `Conectado como <b>${escapeHtml(account.name ?? account.email ?? "conta Google")}</b>`
-      : "Conectado com o Google";
-    $("google-button-title").replaceChildren();
-    $("btn-logout-title").hidden = false;
-  } else if (hasGoogle) {
-    $("login-text").textContent = token
-      ? "Jogando como convidado. Entre com o Google para salvar seu armazém e jogar em outro aparelho."
-      : "Entre com o Google para salvar seu armazém e jogar em qualquer aparelho, ou só jogue como convidado.";
-    renderGoogleButton($("google-button-title"));
-    $("btn-logout-title").hidden = true;
-  }
-}
+  return !!token && !isGuestToken(token);
+};
 
-async function accountDialog() {
-  const account = state.player?.account;
-  const signedIn = account ? !account.guest : !isGuestToken(localStorage.getItem(TOKEN_KEY)) && !!localStorage.getItem(TOKEN_KEY);
+/**
+ * Caixa de login da tela inicial. Sem sessão: só o botão do Google (o JOGAR some).
+ * Com sessão: nome da conta, JOGAR e "Sair".
+ */
+async function renderLoginBox() {
+  const signedIn = isSignedIn();
+  $("btn-play").hidden = !signedIn;
+  $("press-enter").hidden = !signedIn;
+  $("login-box").hidden = false;
+  $("btn-logout-title").hidden = !signedIn;
   if (signedIn) {
-    openModal(`<h2 class="modal-title">Conta</h2>
-      <div class="account-card">
-        <p class="brief-text">Conectado com o Google como <b>${escapeHtml(account?.name ?? "")}</b>
-          ${account?.email ? `<br><span class="dim">${escapeHtml(account.email)}</span>` : ""}</p>
-        <p class="brief-text">Seu armazém fica salvo na conta: entre com ela em qualquer aparelho para continuar.</p>
-      </div>
-      <div class="modal-actions"><button class="pbtn" data-action="logout">Sair</button>
-        <button class="pbtn primary" data-action="ok">OK</button></div>`, { logout });
+    $("google-button-title").replaceChildren();
+    const player = await ensurePlayer().catch((err) => {
+      if (err.auth) renderLoginBox().then(showFlash);
+      return null;
+    });
+    if (!player) return;
+    const account = player.account;
+    $("login-text").innerHTML = `Conectado como <b>${escapeHtml(account?.name ?? account?.email ?? "conta Google")}</b>`;
     return;
   }
+  $("login-text").textContent = "Carregando o login…";
   const hasGoogle = await loadGoogle();
+  if (isSignedIn()) return;
+  if (!hasGoogle) {
+    $("login-text").textContent = "O login com Google não está disponível agora. Tente de novo mais tarde.";
+    return;
+  }
+  $("login-text").textContent = isGuestToken(localStorage.getItem(TOKEN_KEY))
+    ? "Agora é preciso entrar com o Google para jogar. O armazém deste navegador vai junto para a sua conta."
+    : "Entre com o Google para jogar. Seu armazém fica salvo na conta, em qualquer aparelho.";
+  renderGoogleButton($("google-button-title"));
+}
+
+function accountDialog() {
+  const account = state.player?.account;
   openModal(`<h2 class="modal-title">Conta</h2>
     <div class="account-card">
-      <p class="brief-text">Você está jogando como <b>convidado</b>: o armazém fica só neste navegador.</p>
-      ${hasGoogle ? `<p class="brief-text">Entre com o Google para salvar todo o progresso na sua conta e jogar em outro aparelho.</p>
-      <div class="google-button" id="google-button-modal"></div>` : ""}
+      <p class="brief-text">Conectado com o Google como <b>${escapeHtml(account?.name ?? account?.email ?? "")}</b>
+        ${account?.email ? `<br><span class="dim">${escapeHtml(account.email)}</span>` : ""}</p>
+      <p class="brief-text">Seu armazém fica salvo na conta: entre com ela em qualquer aparelho para continuar.</p>
     </div>
-    <div class="modal-actions"><button class="pbtn primary" data-action="ok">OK</button></div>`);
-  if (hasGoogle) renderGoogleButton($("google-button-modal"));
+    <div class="modal-actions"><button class="pbtn" data-action="logout">Sair</button>
+      <button class="pbtn primary" data-action="ok">OK</button></div>`, { logout });
 }
 
 function showFlash() {
@@ -1635,7 +1635,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "F1") {
     e.preventDefault();
     $("manual").showModal();
-  } else if (state.screen === "title" && e.key === "Enter") {
+  } else if (state.screen === "title" && e.key === "Enter" && isSignedIn()) {
     $("btn-play").click();
   } else if (state.screen === "game" && !typing) {
     if (e.key === " ") {

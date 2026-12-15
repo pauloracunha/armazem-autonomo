@@ -8,7 +8,4 @@ import java.util.UUID;
 public interface PlayerRepository extends JpaRepository<Player, UUID> {
 
     Optional<Player> findByGoogleSub(String googleSub);
-
-    /** Convidado existente (sem conta Google)? Consulta leve, roda a cada requisição. */
-    boolean existsByIdAndGoogleSubIsNull(UUID id);
 }

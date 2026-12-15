@@ -37,8 +37,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * API do jogo. O jogador é identificado pelo cabeçalho {@value #TOKEN}: o id devolvido ao criar o jogo
- * (convidado) ou o token de sessão do login com Google (veja {@link com.armazemautonomo.auth.AuthService}).
+ * API do jogo. Só joga quem entrou com o Google: o cabeçalho {@value #TOKEN} leva o token de sessão
+ * (veja {@link com.armazemautonomo.auth.AuthService}). O jogador nasce no primeiro login.
  */
 @RestController
 @RequestMapping("/api/players")
@@ -50,12 +50,6 @@ public class GameController {
 
     public GameController(PlayerService service) {
         this.service = service;
-    }
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public PlayerState create() {
-        return state(service.create());
     }
 
     @GetMapping("/me")
@@ -109,7 +103,7 @@ public class GameController {
         Contract current = Curriculum.current(done).orElse(null);
         Set<String> learned = Curriculum.learned(done);
         // o id só serve de token para convidado; conta Google usa o token de sessão
-        return new PlayerState(player.isGuest() ? player.getId() : null, GameDtos.AccountView.of(player),
+        return new PlayerState(GameDtos.AccountView.of(player),
                 player.getMoney(), player.getShifts() + 1,
                 service.bestEarnings(player.getId()), service.bestTicks(player.getId()),
                 player.getCode(), player.getRobotScripts(),

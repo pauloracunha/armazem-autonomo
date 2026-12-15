@@ -305,7 +305,7 @@ public class Player {
         googleName = name;
     }
 
-    /** Convidado: sem conta Google, entra só com o token guardado no navegador. */
+    /** Convidado antigo (de antes do login obrigatório): ainda sem conta Google. */
     public boolean isGuest() {
         return googleSub == null;
     }

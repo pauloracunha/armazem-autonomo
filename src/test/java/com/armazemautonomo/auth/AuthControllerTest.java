@@ -1,23 +1,22 @@
 package com.armazemautonomo.auth;
 
 import com.armazemautonomo.player.PlayerRepository;
+import com.armazemautonomo.player.PlayerService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,29 +24,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(FakeGoogle.class)
 class AuthControllerTest {
-
-    /** Google de mentira: o "ID token" {@code ok:<sub>} vale para a conta {@code <sub>}; o resto é inválido. */
-    @TestConfiguration
-    static class FakeGoogle {
-        @Bean
-        @Primary
-        GoogleTokenVerifier fakeGoogleVerifier() {
-            return new GoogleTokenVerifier() {
-                @Override
-                public String clientId() {
-                    return "cliente-de-teste.apps.googleusercontent.com";
-                }
-
-                @Override
-                public Optional<GoogleIdentity> verify(String idToken) {
-                    if (idToken == null || !idToken.startsWith("ok:")) return Optional.empty();
-                    String sub = idToken.substring(3);
-                    return Optional.of(new GoogleIdentity(sub, sub + "@exemplo.com", "Jogador " + sub));
-                }
-            };
-        }
-    }
 
     @Autowired
     MockMvc mvc;
@@ -65,11 +43,12 @@ class AuthControllerTest {
         sub = UUID.randomUUID().toString();
     }
 
-    private String guest() throws Exception {
-        String body = mvc.perform(post("/api/players")).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.account.guest").value(true))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(body, "$.token");
+    @Autowired
+    PlayerService playerService;
+
+    /** Convidado de antes do login obrigatório: o navegador guarda o id dele como token. */
+    private String guest() {
+        return playerService.create().getId().toString();
     }
 
     private MockHttpServletRequestBuilder login(String credential, String current) {
@@ -92,19 +71,28 @@ class AuthControllerTest {
     }
 
     @Test
+    void semLoginNaoJoga() throws Exception {
+        mvc.perform(post("/api/players")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/players/me")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Entre com o Google para jogar."));
+        mvc.perform(get("/api/players/me").header("X-Player-Token", guest())).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail", containsString("vai junto para a sua conta")));
+        mvc.perform(get("/api/players/me").header("X-Player-Token", UUID.randomUUID().toString()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void convidadoQueEntraComGoogleLevaOProgressoParaAConta() throws Exception {
         String guest = guest();
-        mvc.perform(post("/api/players/me/away").header("X-Player-Token", guest)).andExpect(status().isOk());
         String session = token(login("ok:" + sub, guest), "LINKED");
 
         mvc.perform(get("/api/players/me").header("X-Player-Token", session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").doesNotExist())
-                .andExpect(jsonPath("$.account.guest").value(false))
                 .andExpect(jsonPath("$.account.name").value("Jogador " + sub))
                 .andExpect(jsonPath("$.account.email").value(sub + "@exemplo.com"));
         assertThat(players.findByGoogleSub(sub)).get().extracting(p -> p.getId().toString()).isEqualTo(guest);
-        // o id deixou de ser senha: agora só com o Google
+        // o id continua sem abrir o jogo
         mvc.perform(get("/api/players/me").header("X-Player-Token", guest))
                 .andExpect(status().isUnauthorized());
         // o banco guarda o hash, não o token
@@ -123,9 +111,8 @@ class AuthControllerTest {
         mvc.perform(login("ok:" + sub, otherGuest)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.outcome").value("RETURNING"))
                 .andExpect(jsonPath("$.guestLeftBehind").value(true));
-        // o convidado continua convidado
-        mvc.perform(get("/api/players/me").header("X-Player-Token", otherGuest))
-                .andExpect(jsonPath("$.account.guest").value(true));
+        // o convidado continua convidado, à espera de outra conta
+        assertThat(players.findById(UUID.fromString(otherGuest))).get().matches(p -> p.isGuest());
     }
 
     @Test

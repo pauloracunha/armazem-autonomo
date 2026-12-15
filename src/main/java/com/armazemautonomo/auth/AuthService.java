@@ -1,7 +1,6 @@
 package com.armazemautonomo.auth;
 
 import com.armazemautonomo.player.Player;
-import com.armazemautonomo.player.PlayerNotFoundException;
 import com.armazemautonomo.player.PlayerRepository;
 import com.armazemautonomo.player.PlayerService;
 import org.springframework.stereotype.Service;
@@ -18,12 +17,11 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * Quem está jogando. Dois tipos de token chegam no cabeçalho {@code X-Player-Token}:
- * <ul>
- *   <li>convidado: o próprio id do jogador (UUID), como sempre foi; deixa de valer quando o jogador
- *   vincula uma conta Google, para que o id não funcione como senha de uma conta;</li>
- *   <li>sessão: um token aleatório entregue ao entrar com Google; o banco guarda só o hash.</li>
- * </ul>
+ * Quem está jogando. Só joga quem entrou com o Google: o cabeçalho {@code X-Player-Token} leva um token
+ * aleatório entregue no login, e o banco guarda só o hash dele.
+ * <p>
+ * Antes do login obrigatório havia convidados, identificados pelo próprio id (UUID). Esse id não abre mais
+ * o jogo; serve só para, no login com Google, levar o armazém do convidado para a conta.
  */
 @Service
 public class AuthService {
@@ -59,29 +57,23 @@ public class AuthService {
         return google.clientId();
     }
 
-    /** O jogador do token, ou erro: 401 sem sessão válida, 404 se o convidado não existe mais. */
+    /** O jogador do token de sessão, ou 401 para quem não entrou com o Google. */
     @Transactional(readOnly = true)
     public UUID resolve(String token) {
         if (token == null || token.isBlank()) {
-            throw new UnauthorizedException("Entre no jogo de novo.");
+            throw new UnauthorizedException("Entre com o Google para jogar.");
         }
-        UUID guest = parseUuid(token);
-        if (guest != null) {
-            if (players.existsByIdAndGoogleSubIsNull(guest)) {
-                return guest;
-            }
-            if (players.existsById(guest)) {
-                throw new UnauthorizedException("Este armazém está vinculado a uma conta Google: entre com o Google.");
-            }
-            throw new PlayerNotFoundException();
+        if (parseUuid(token) != null) {
+            // id de convidado da época antes do login obrigatório: não joga, mas o login leva o armazém junto
+            throw new UnauthorizedException("Entre com o Google para jogar: o armazém deste navegador vai junto para a sua conta.");
         }
         return sessions.findById(hash(token)).map(PlayerSession::getPlayerId)
                 .orElseThrow(() -> new UnauthorizedException("Sua sessão terminou: entre com o Google de novo."));
     }
 
     /**
-     * Entra com Google. A conta que já tem armazém abre o dela; senão o convidado deste navegador (se houver)
-     * passa a ser da conta, com todo o progresso; senão nasce um jogador novo.
+     * Entra com Google. A conta que já tem armazém abre o dela; senão o convidado antigo deste navegador
+     * (se houver) passa a ser da conta, com todo o progresso; senão nasce um jogador novo.
      */
     @Transactional
     public Login loginWithGoogle(String credential, String currentToken) {
