@@ -1,6 +1,7 @@
 # Produção: junte com o compose.yaml
 #   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
-# Variáveis num arquivo .env ao lado (veja .env.example). Sem DOMAIN, DB_PASSWORD ou GOOGLE_CLIENT_ID não sobe.
+# Variáveis num arquivo .env ao lado (veja .env.example). Sem DOMAIN, DB_PASSWORD, GOOGLE_CLIENT_ID,
+# LEGAL_OPERATOR ou LEGAL_EMAIL não sobe.
 services:
   app:
     # nada exposto no host: só o Caddy fala com o app, pela rede interna
@@ -8,6 +9,8 @@ services:
     environment:
       DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?defina GOOGLE_CLIENT_ID no .env}
+      LEGAL_OPERATOR: ${LEGAL_OPERATOR:?defina LEGAL_OPERATOR no .env}
+      LEGAL_EMAIL: ${LEGAL_EMAIL:?defina LEGAL_EMAIL no .env}
       # o Caddy manda o IP real e o https no X-Forwarded-*
       FORWARD_HEADERS: framework
     logging: &logs

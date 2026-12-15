@@ -57,4 +57,16 @@ class WebProtectionTest {
         mvc.perform(get("/api/auth/config").secure(true))
                 .andExpect(header().string("Strict-Transport-Security", containsString("max-age=")));
     }
+
+    @Test
+    void paginasDePrivacidadeETermos() throws Exception {
+        mvc.perform(get("/privacidade.html")).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .string(containsString("LGPD")));
+        mvc.perform(get("/termos.html")).andExpect(status().isOk());
+        // sem LEGAL_OPERATOR/LEGAL_EMAIL as páginas se mostram como rascunho
+        mvc.perform(get("/api/legal"))
+                .andExpect(jsonPath("$.complete").value(false))
+                .andExpect(jsonPath("$.operator").doesNotExist());
+    }
 }

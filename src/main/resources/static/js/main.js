@@ -612,6 +612,8 @@ function accountDialog() {
       <p class="brief-text">Conectado com o Google como <b>${escapeHtml(account?.name ?? account?.email ?? "")}</b>
         ${account?.email ? `<br><span class="dim">${escapeHtml(account.email)}</span>` : ""}</p>
       <p class="brief-text">Seu armazém fica salvo na conta: entre com ela em qualquer aparelho para continuar.</p>
+      <p class="legal-links"><a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>
+        · <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a></p>
     </div>
     <div class="modal-actions"><button class="pbtn link-danger" data-action="delete">Excluir conta</button>
       <button class="pbtn" data-action="logout">Sair</button>
