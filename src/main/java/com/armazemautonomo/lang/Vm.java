@@ -53,7 +53,34 @@ public final class Vm {
         this.host = host;
         this.globals = new HashMap<>(initialGlobals);
         this.maxCallDepth = maxCallDepth;
-        frames.add(new CallFrame(program.main(), 0));
+        frames.add(new CallFrame(program.main(), 0, null));
+    }
+
+    // ---- inspeção (depurador do replay) ----
+
+    /** Função do usuário em execução agora; nulo no código principal. */
+    public String currentFunction() {
+        Program.Function fn = frames.getLast().function;
+        return fn == null ? null : fn.name();
+    }
+
+    /** Variáveis globais (somente leitura). */
+    public Map<String, Object> globals() {
+        return java.util.Collections.unmodifiableMap(globals);
+    }
+
+    /** Variáveis locais da função em execução, por nome; vazio no código principal. */
+    public Map<String, Object> locals() {
+        CallFrame frame = frames.getLast();
+        if (frame.function == null) {
+            return Map.of();
+        }
+        Map<String, Object> locals = new java.util.LinkedHashMap<>();
+        List<String> names = frame.function.localNames();
+        for (int i = 0; i < names.size() && frame.base + i < stack.size(); i++) {
+            locals.put(names.get(i), stack.get(frame.base + i));
+        }
+        return locals;
     }
 
     public long totalOps() {
@@ -183,7 +210,7 @@ public final class Vm {
                         for (int i = argc; i < fn.localCount(); i++) {
                             push(null);
                         }
-                        frames.add(new CallFrame(fn.chunk(), base));
+                        frames.add(new CallFrame(fn.chunk(), base, fn));
                     } else {
                         NativeSpec spec = natives.get(name);
                         if (spec == null) {
@@ -292,6 +319,11 @@ public final class Vm {
         return value != null && !Boolean.FALSE.equals(value);
     }
 
+    /** Valor como aparece no código: textos entre aspas. */
+    public static String repr(Object value) {
+        return value instanceof String s ? '"' + s + '"' : stringify(value);
+    }
+
     public static String stringify(Object value) {
         return value == null ? "nil" : value.toString();
     }
@@ -309,11 +341,14 @@ public final class Vm {
     private static final class CallFrame {
         final Chunk chunk;
         final int base;
+        /** Função do usuário deste quadro; nulo no código principal. */
+        final Program.Function function;
         int ip;
 
-        CallFrame(Chunk chunk, int base) {
+        CallFrame(Chunk chunk, int base, Program.Function function) {
             this.chunk = chunk;
             this.base = base;
+            this.function = function;
         }
     }
 }

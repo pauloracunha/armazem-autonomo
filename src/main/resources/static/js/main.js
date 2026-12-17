@@ -46,6 +46,12 @@ const state = {
   running: false,
   briefed: false,
   title: { frames: null, playhead: 0, lastFrame: 0 },
+  // depurador do replay
+  inspect: 0, // robô inspecionado
+  watch: new Set(), // variáveis que pausam o replay quando mudam
+  traceCache: [], // por robô: o estado do script em cada quadro
+  hasTrace: false,
+  pane: "console",
 };
 
 const scene = new Scene($("game-canvas"));
@@ -177,6 +183,11 @@ function selectTab(tab, focus = true) {
   $("term-file").textContent = tab === "common" ? "comum.robo" : `robo-${tab}.robo`;
   $("term-file").style.color = tab === "common" ? "" : robotColor(tab);
   scene.selected = tab === "common" ? null : tab;
+  if (tab !== "common" && tab !== state.inspect) {
+    state.inspect = tab;
+    state.watch.clear();
+    state.hudFrame = -1;
+  }
   currentEditor().refresh();
   renderTabs();
   renderConsole(state.logs);
@@ -1384,6 +1395,7 @@ async function run() {
     });
     scene.setLevel(state.level);
     scene.setFrames(body.result.frames);
+    resetInspector(body.result.frames);
     $("btn-heat").disabled = !scene.collisions.length;
     $("hud-max").textContent = pad(body.maxTicks);
 
@@ -1449,6 +1461,7 @@ function updateHud(force = false) {
   const index = f ? Math.min(Math.floor(state.playhead), f.length - 1) : 0;
   if (!force && index === state.hudFrame) return;
   state.hudFrame = index;
+  updateInspector(index);
   const frame = f?.[index];
   const tick = frame?.tick ?? 0;
   $("hud-tick").textContent = pad(tick);
@@ -1489,6 +1502,169 @@ function updateTransport() {
   $("btn-speed").textContent = SPEEDS[state.speed].label;
 }
 
+// ================================================================ depurador do replay
+
+/**
+ * O servidor manda, em cada quadro, a linha da ação que cada robô pediu, a função em que estava e as
+ * variáveis (globais: só as que mudaram). Aqui isso vira o estado completo do script por quadro.
+ */
+function resetInspector(f) {
+  state.traceCache = [];
+  state.hasTrace = !!f?.some((fr) => fr.robots.some((r) => r.trace));
+  const robots = f?.[0]?.robots.length ?? 0;
+  if (state.inspect >= robots) state.inspect = 0;
+  $("tab-inspector").hidden = !state.hasTrace;
+  if (!state.hasTrace) showPane("console");
+  clearActiveLines();
+  state.hudFrame = -1;
+}
+
+function robotTrace(robot) {
+  if (state.traceCache[robot]) return state.traceCache[robot];
+  const out = [];
+  let globals = {};
+  let last = null;
+  for (const fr of frames() ?? []) {
+    const t = fr.robots[robot]?.trace;
+    if (t) {
+      const changed = new Set(Object.keys(t.globals ?? {}));
+      globals = { ...globals, ...(t.globals ?? {}) };
+      const locals = t.locals ?? null;
+      // local só "muda" se a função é a mesma do tick anterior (entrar numa função não conta)
+      if (locals && last?.locals && last.fn === t.fn) {
+        for (const [k, v] of Object.entries(locals)) if (last.locals[k] !== v) changed.add(k);
+      }
+      last = { tick: fr.tick, scope: t.scope, line: t.line, fn: t.fn ?? null, locals, globals, changed, done: t.line === 0 };
+    } else if (last) {
+      last = { ...last, tick: fr.tick, changed: new Set() };
+    }
+    out.push(last);
+  }
+  state.traceCache[robot] = out;
+  return out;
+}
+
+function clearActiveLines() {
+  for (const ed of [editors.common, ...editors.robots]) ed?.setActive(null);
+}
+
+function showPane(pane) {
+  state.pane = pane === "inspector" && state.hasTrace ? "inspector" : "console";
+  const insp = state.pane === "inspector";
+  $("console").hidden = insp;
+  $("inspector").hidden = !insp;
+  $("console-box").classList.toggle("inspecting", insp);
+  $("tab-console").classList.toggle("active", !insp);
+  $("tab-inspector").classList.toggle("active", insp);
+  $("tab-console").setAttribute("aria-selected", String(!insp));
+  $("tab-inspector").setAttribute("aria-selected", String(insp));
+  state.hudFrame = -1;
+}
+
+const scopeTab = (entry) => (entry.scope === "ROBOT" ? state.inspect : "common");
+
+function updateInspector(index) {
+  const f = frames();
+  if (!state.hasTrace || !f) {
+    clearActiveLines();
+    return;
+  }
+  const entry = robotTrace(state.inspect)[index];
+  // linha atual em amarelo no editor da aba certa (comum ou do robô)
+  const target = entry && !entry.done ? editorFor(scopeTab(entry)) : null;
+  for (const ed of [editors.common, ...editors.robots]) {
+    if (ed && ed !== target) ed.setActive(null);
+  }
+  target?.setActive(entry.line, !state.playing);
+  if (state.pane !== "inspector") return;
+
+  const robots = f[0].robots.length;
+  const options = Array.from({ length: robots }, (_, i) =>
+    `<option value="${i}" ${i === state.inspect ? "selected" : ""}>Robô ${i}</option>`).join("");
+  let where;
+  if (!entry) where = "antes do primeiro tick";
+  else if (entry.done) where = `tick ${pad(entry.tick)} · <b>programa terminou</b>`;
+  else {
+    const file = entry.scope === "ROBOT" ? `do robô ${state.inspect}` : "do comum";
+    where = `tick ${pad(entry.tick)} · <button data-goto>linha ${entry.line} ${file}</button>`
+      + (entry.fn ? ` · em <code>${escapeHtml(entry.fn)}()</code>` : "");
+  }
+  const row = (name, value, changed) => `<div class="insp-row ${changed ? "changed" : ""}">
+      <button class="watch ${state.watch.has(name) ? "on" : ""}" data-watch="${escapeHtml(name)}"
+        title="Pausar o replay quando ${escapeHtml(name)} mudar" aria-pressed="${state.watch.has(name)}">👁</button>
+      <code>${escapeHtml(name)}</code><span>${escapeHtml(value)}</span></div>`;
+  let vars = "";
+  if (entry?.locals && !entry.done) {
+    const names = Object.keys(entry.locals);
+    vars += `<div class="insp-section">LOCAIS DE ${escapeHtml(entry.fn)}()</div>`
+      + (names.length ? names.map((k) => row(k, entry.locals[k], entry.changed.has(k))).join("")
+        : `<p class="insp-empty">nenhuma</p>`);
+  }
+  const globals = Object.keys(entry?.globals ?? {}).sort();
+  vars += `<div class="insp-section">GLOBAIS</div>`
+    + (globals.length ? globals.map((k) => row(k, entry.globals[k], entry.changed.has(k))).join("")
+      : `<p class="insp-empty">nenhuma variável com let ainda</p>`);
+  $("inspector").innerHTML = `<div class="insp-head"><select id="insp-robot" aria-label="Robô inspecionado">${options}</select>
+      <span class="insp-where">${where}</span></div>${vars}
+    <p class="insp-hint">👁 pausa quando a variável muda · clique no número de uma linha do editor para pausar
+      quando um robô chegar nela · → avança um tick</p>`;
+}
+
+/** Ponto de parada ou variável vigiada no quadro: devolve o aviso, ou nulo para seguir. */
+function debugStop(index) {
+  if (!state.hasTrace) return null;
+  const f = frames();
+  const robots = f[index].robots.length;
+  for (let r = 0; r < robots; r++) {
+    const t = f[index].robots[r].trace;
+    if (!t || !t.line) continue;
+    const ed = t.scope === "ROBOT" ? editors.robots[r] : editors.common;
+    if (ed?.breakpoints.has(t.line)) {
+      if (r !== state.inspect) {
+        state.inspect = r;
+        state.watch.clear();
+      }
+      return `Robô ${r} chegou na linha ${t.line} ${t.scope === "ROBOT" ? `do robô ${r}` : "do comum"}`;
+    }
+  }
+  if (state.watch.size) {
+    const entry = robotTrace(state.inspect)[index];
+    const hit = [...(entry?.changed ?? [])].find((k) => state.watch.has(k));
+    if (hit) {
+      const value = entry.locals?.[hit] ?? entry.globals[hit];
+      return `Robô ${state.inspect}: ${hit} mudou para ${value}`;
+    }
+  }
+  return null;
+}
+
+$("tab-console").onclick = () => { sfx.click(); showPane("console"); };
+$("tab-inspector").onclick = () => { sfx.click(); showPane("inspector"); };
+$("inspector").addEventListener("change", (e) => {
+  if (e.target.id !== "insp-robot") return;
+  state.inspect = Number(e.target.value);
+  state.watch.clear();
+  if (editors.robots[state.inspect]) selectTab(state.inspect, false);
+  state.hudFrame = -1;
+});
+$("inspector").addEventListener("click", (e) => {
+  const watch = e.target.closest("[data-watch]");
+  if (watch) {
+    const name = watch.dataset.watch;
+    if (state.watch.has(name)) state.watch.delete(name);
+    else state.watch.add(name);
+    sfx.click();
+    state.hudFrame = -1;
+    return;
+  }
+  if (e.target.closest("[data-goto]")) {
+    const entry = robotTrace(state.inspect)[Math.min(Math.floor(state.playhead), frames().length - 1)];
+    if (!entry || entry.done) return;
+    selectTab(scopeTab(entry));
+    currentEditor().scrollToLine(entry.line);
+  }
+});
+
 // ================================================================ loop principal
 
 let last = 0;
@@ -1506,6 +1682,15 @@ function loop(now) {
         state.lastFrame++;
         scene.fireEvents(f[state.lastFrame], f[state.lastFrame - 1]);
         frameSound(f[state.lastFrame], f[state.lastFrame - 1]);
+        const stop = debugStop(state.lastFrame);
+        if (stop) {
+          state.playing = false;
+          state.playhead = state.lastFrame;
+          updateTransport();
+          showPane("inspector");
+          toast(stop);
+          break;
+        }
       }
       if (state.playhead >= end) {
         state.playing = false;
@@ -1711,6 +1896,7 @@ viewport.addEventListener("click", (e) => {
   if (robot >= 0 && editors.robots[robot]) {
     sfx.click();
     selectTab(robot);
+    if (state.hasTrace && frames()) showPane("inspector");
   }
 });
 viewport.addEventListener("mouseleave", () => {

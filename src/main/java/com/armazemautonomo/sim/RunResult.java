@@ -1,6 +1,9 @@
 package com.armazemautonomo.sim;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.List;
+import java.util.Map;
 
 /**
  * Resultado completo de um turno, incluindo o replay quadro a quadro.
@@ -33,8 +36,29 @@ public record RunResult(
     public record Frame(int tick, List<RobotSnapshot> robots, List<Integer> deliveredOrders, List<Event> events,
                         List<Integer> stock) { }
 
-    /** {@code holding}: o primeiro item carregado; {@code cargo}: todos (caçamba com mais de uma vaga). */
-    public record RobotSnapshot(int id, int x, int y, String holding, List<String> cargo) { }
+    /**
+     * {@code holding}: o primeiro item carregado; {@code cargo}: todos (caçamba com mais de uma vaga).
+     * {@code trace}: o que o script fez neste tick, para o depurador do replay (só nos turnos jogados à mão).
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record RobotSnapshot(int id, int x, int y, String holding, List<String> cargo, Trace trace) {
+
+        public RobotSnapshot(int id, int x, int y, String holding, List<String> cargo) {
+            this(id, x, y, holding, cargo, null);
+        }
+    }
+
+    /**
+     * Onde o script de um robô estava no tick: a linha da ação (move, pick…) que ele pediu, em qual aba, dentro
+     * de qual função, e as variáveis naquele momento. Linha 0: o programa terminou neste tick.
+     *
+     * @param globals só as globais que mudaram desde o último tick do robô (valor como no código: textos entre
+     *                aspas); nulo se nenhuma mudou
+     * @param locals  todas as locais da função em execução; nulo fora de função
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Trace(FleetProgram.Scope scope, int line, String fn, Map<String, String> globals,
+                       Map<String, String> locals) { }
 
     /** {@code amount}: valor pago na entrega (zero nos demais eventos). */
     public record Event(int robot, EventType type, String detail, int amount) { }

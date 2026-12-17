@@ -115,6 +115,13 @@ várias estantes do mesmo produto; `shelf_x/shelf_y` continuam apontando a prime
 
 **Caçamba**: com Caçamba dupla/tripla, `pick()` empilha até 2/3 itens; `holding()` devolve o primeiro.
 
+## Depurar no replay
+
+Cada turno executado à mão (contrato, turno livre ou desafio) grava, tick a tick, a linha em que cada robô
+pediu a ação, a função em que estava e as variáveis naquele momento. A aba **Inspetor** mostra isso no
+replay; clicar no número de uma linha cria um ponto de parada, e o 👁 de uma variável pausa o replay quando
+ela muda. Os turnos automáticos (enquanto o jogador está fora) não gravam esse rastro.
+
 ## Liberação gradual
 
 Nada disso está disponível de uma vez. Cada palavra e função é ensinada por um contrato da trilha

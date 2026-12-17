@@ -9,5 +9,6 @@ import java.util.Map;
  */
 public record Program(Chunk main, Map<String, Function> functions, int tokenCount) {
 
-    public record Function(String name, int arity, int localCount, Chunk chunk) { }
+    /** @param localNames nome de cada variável local, na ordem dos slots (parâmetros primeiro) */
+    public record Function(String name, int arity, int localCount, Chunk chunk, java.util.List<String> localNames) { }
 }

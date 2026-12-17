@@ -97,9 +97,14 @@
     <p class="tab-hint" id="tab-hint"></p>
     <div class="editor-stack" id="editor-stack"></div>
     <button class="pbtn primary big run" id="btn-run">▶ EXECUTAR TURNO <kbd>Ctrl+Enter</kbd></button>
-    <div class="console-box">
-      <div class="term-head small"><span class="term-title">▌CONSOLE</span></div>
+    <div class="console-box" id="console-box">
+      <div class="term-head small console-tabs" role="tablist">
+        <button class="term-tab active" id="tab-console" role="tab" aria-selected="true">▌CONSOLE</button>
+        <button class="term-tab" id="tab-inspector" role="tab" aria-selected="false" hidden
+                title="Linha e variáveis de cada robô em cada tick do replay">▌INSPETOR</button>
+      </div>
       <pre class="console" id="console"><span class="dim">// print() aparece aqui</span></pre>
+      <div class="inspector" id="inspector" hidden></div>
     </div>
   </aside>
 
@@ -166,6 +171,13 @@
         <p class="hint">Passe o mouse sobre o armazém para ver as coordenadas de cada casa. As réguas nas bordas
           mostram <span class="ax">x</span> (borda esquerda) e <span class="ay">y</span> (borda direita).</p>
         <p>Cada item tem cor <b>e</b> símbolo próprios (placa no topo da estante). Use <b>◐</b> para o modo alto contraste.</p>
+        <h3>Depurar</h3>
+        <p>Depois de executar, a aba <b>INSPETOR</b> (ao lado do console) mostra, em cada tick do replay, a linha
+          em que o robô está (em amarelo no editor), a função e o valor de cada variável. Clique num robô no
+          armazém para inspecioná-lo.</p>
+        <p>Clique no <b>número de uma linha</b> para criar um ponto de parada (●): o replay pausa quando um robô
+          chega nela. No inspetor, o <b>👁</b> de uma variável pausa o replay quando ela muda. Depois, avance tick
+          a tick com <kbd>→</kbd>.</p>
       </section>
     </div>
     <div class="modal-actions"><button class="pbtn primary" data-close>Entendi</button></div>
