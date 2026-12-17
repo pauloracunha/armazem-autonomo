@@ -108,6 +108,42 @@ public final class Compiler {
                     chunk.emit(OpCode.STORE_GLOBAL, chunk.addConstant(assign.name()), 0, assign.line());
                 }
             }
+            case Ast.SetIndex set -> {
+                expression(ctx, set.target());
+                expression(ctx, set.index());
+                expression(ctx, set.value());
+                chunk.emit(OpCode.SET_INDEX, 0, 0, set.line());
+            }
+            case Ast.For loop -> {
+                expression(ctx, loop.iterable());
+                boolean range = loop.rangeEnd() != null;
+                if (range) {
+                    expression(ctx, loop.rangeEnd());
+                    chunk.emit(OpCode.FOR_RANGE_PREP, 0, 0, loop.line());
+                } else {
+                    chunk.emit(OpCode.FOR_LIST_PREP, 0, 0, loop.line());
+                }
+                int start = chunk.size();
+                int next = chunk.emit(range ? OpCode.FOR_RANGE_NEXT : OpCode.FOR_LIST_NEXT, -1, 0, loop.line());
+                if (ctx.isMain()) {
+                    chunk.emit(OpCode.DEFINE_GLOBAL, chunk.addConstant(loop.name()), 0, loop.line());
+                } else {
+                    Integer slot = ctx.local(loop.name());
+                    if (slot == null) {
+                        slot = ctx.locals.size();
+                        ctx.locals.put(loop.name(), slot);
+                    }
+                    chunk.emit(OpCode.STORE_LOCAL, slot, 0, loop.line());
+                }
+                ctx.breaks.push(new ArrayList<>());
+                block(ctx, loop.body());
+                chunk.emit(OpCode.JUMP, start, 0, loop.line());
+                // fim do laço (esgotou ou break): tira da pilha o estado do for
+                chunk.patchJump(next, chunk.size());
+                ctx.breaks.pop().forEach(jump -> chunk.patchJump(jump, chunk.size()));
+                chunk.emit(OpCode.POP, 0, 0, loop.line());
+                chunk.emit(OpCode.POP, 0, 0, loop.line());
+            }
             case Ast.ExprStmt exprStmt -> {
                 expression(ctx, exprStmt.expr());
                 chunk.emit(OpCode.POP, 0, 0, exprStmt.line());
@@ -136,7 +172,7 @@ public final class Compiler {
             }
             case Ast.Break brk -> {
                 if (ctx.breaks.isEmpty()) {
-                    throw new CompileException("'break' fora de um 'while'.", brk.line(), 1);
+                    throw new CompileException("'break' fora de um 'while' ou 'for'.", brk.line(), 1);
                 }
                 ctx.breaks.peek().add(chunk.emit(OpCode.JUMP, -1, 0, brk.line()));
             }
@@ -149,7 +185,7 @@ public final class Compiler {
                 chunk.emit(OpCode.RETURN, 0, 0, ret.line());
             }
             case Ast.FnDecl fn -> throw new CompileException(
-                    "Funções devem ser declaradas no nível principal, fora de 'if' e 'while'.", fn.line(), 1);
+                    "Funções devem ser declaradas no nível principal, fora de 'if', 'while' e 'for'.", fn.line(), 1);
         }
     }
 
@@ -196,6 +232,17 @@ public final class Compiler {
                 int shortCircuit = chunk.emit(jump, -1, 0, line);
                 expression(ctx, right);
                 chunk.patchJump(shortCircuit, chunk.size());
+            }
+            case Ast.ListLiteral list -> {
+                for (Expr item : list.items()) {
+                    expression(ctx, item);
+                }
+                chunk.emit(OpCode.BUILD_LIST, list.items().size(), 0, list.line());
+            }
+            case Ast.Index index -> {
+                expression(ctx, index.target());
+                expression(ctx, index.index());
+                chunk.emit(OpCode.INDEX, 0, 0, index.line());
             }
             case Ast.Call call -> {
                 checkCall(call);

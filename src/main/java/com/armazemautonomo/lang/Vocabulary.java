@@ -12,7 +12,10 @@ public interface Vocabulary {
 
     /** Palavras que podem ser bloqueadas: palavras-chave e as quatro direções. */
     Set<String> GATED = Set.of("let", "fn", "return", "if", "then", "elif", "else", "end", "while", "do",
-            "break", "and", "or", "not", "true", "false", "nil", "north", "south", "east", "west");
+            "break", "for", "in", "and", "or", "not", "true", "false", "nil", "north", "south", "east", "west", "[]");
+
+    /** Palavra que libera os colchetes das listas. */
+    String LIST = "[]";
 
     /** Tudo liberado. */
     Vocabulary ALL = word -> null;
@@ -26,8 +29,9 @@ public interface Vocabulary {
             boolean keyword = token.type().ordinal() >= TokenType.LET.ordinal()
                     && token.type().ordinal() <= TokenType.NIL.ordinal();
             boolean direction = token.type() == TokenType.IDENT && GATED.contains(token.lexeme());
-            if (keyword || direction) {
-                String refusal = vocabulary.refusal(token.lexeme());
+            boolean list = token.type() == TokenType.LBRACKET;
+            if (keyword || direction || list) {
+                String refusal = vocabulary.refusal(list ? LIST : token.lexeme());
                 if (refusal != null) {
                     throw new CompileException(refusal, token.line(), token.column());
                 }

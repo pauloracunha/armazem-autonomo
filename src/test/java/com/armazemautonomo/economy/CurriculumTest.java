@@ -155,7 +155,140 @@ public class CurriculumTest {
                             wait()
                           elif not move(north) then
                             move(south)
-                          end"""), List.of("", "")));
+                          end"""), List.of("", "")),
+                Arguments.of("c15", "", List.of(IR_C11 + """
+                        let estantes = [2, 4, 6, 8]
+                        let i = 0
+                        while i < len(estantes) do
+                          ir(estantes[i], 1)
+                          pick()
+                          ir(dock_x(), dock_y())
+                          drop()
+                          i = i + 1
+                        end
+                        """)),
+                Arguments.of("c16", "", List.of(IR_C11 + LOTE_C16.formatted(3))),
+                Arguments.of("c17", IR_C11 + """
+                        let produtos = ["caixa", "chip", "tela", "bateria"]
+                        let meus = []
+                        for i in 0..len(produtos) do
+                          if i % robot_count() == robot_id() then push(meus, produtos[i]) end
+                        end
+                        fn meu_pedido()
+                          for item in orders() do
+                            for m in meus do
+                              if item == m then return item end
+                            end
+                          end
+                          return nil
+                        end
+                        while true do
+                          let item = meu_pedido()
+                          if item == nil then
+                            wait()
+                          else
+                            ir(shelf_x(item), shelf_y(item))
+                            pick()
+                            ir(dock_x(), dock_y())
+                            drop()
+                          end
+                        end
+                        """, List.of("", "", "")),
+                Arguments.of("c18", "", List.of(BFS_C18 + LOOP_C10.formatted("""
+                        ir(shelf_x(item), shelf_y(item))
+                        pick()
+                        ir(dock_x(), dock_y())
+                        drop()"""))));
+    }
+
+    /** c16: busca até %d pedidos por viagem com a caçamba. */
+    static final String LOTE_C16 = """
+            while true do
+              if order_count() == 0 then
+                wait()
+              else
+                let n = 0
+                for item in orders() do
+                  if n == %d then break end
+                  ir(shelf_x(item), shelf_y(item))
+                  pick()
+                  n = n + 1
+                end
+                ir(dock_x(), dock_y())
+                drop()
+              end
+            end
+            """;
+
+    /** c18: busca em largura a partir do alvo; o robô anda para o vizinho mais perto dele. */
+    static final String BFS_C18 = """
+            fn idx(x, y)
+              return y * width() + x
+            end
+            fn mapa(tx, ty)
+              let dist = []
+              for i in 0..width() * height() do push(dist, -1) end
+              dist[idx(tx, ty)] = 0
+              let fila = [[tx, ty]]
+              while len(fila) > 0 do
+                let casa = remove(fila, 0)
+                for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] do
+                  let nx = casa[0] + d[0]
+                  let ny = casa[1] + d[1]
+                  if not wall(nx, ny) and dist[idx(nx, ny)] == -1 then
+                    dist[idx(nx, ny)] = dist[idx(casa[0], casa[1])] + 1
+                    push(fila, [nx, ny])
+                  end
+                end
+              end
+              return dist
+            end
+            fn perto(dist, nx, ny, aqui)
+              return not wall(nx, ny) and dist[idx(nx, ny)] == aqui - 1
+            end
+            fn ir(tx, ty)
+              let dist = mapa(tx, ty)
+              while x() != tx or y() != ty do
+                let aqui = dist[idx(x(), y())]
+                if perto(dist, x() + 1, y(), aqui) then move(east)
+                elif perto(dist, x() - 1, y(), aqui) then move(west)
+                elif perto(dist, x(), y() + 1, aqui) then move(south)
+                else move(north) end
+              end
+            end
+            """;
+
+    @Test
+    void listasSaoNecessariasQuandoCadaEstanteTemUmaCaixa() {
+        RunResult result = play("c15", "", List.of(IR_C11 + LOOP_C10.formatted("""
+                ir(shelf_x(item), shelf_y(item))
+                pick()
+                ir(dock_x(), dock_y())
+                drop()""")));
+        assertThat(result.delivered()).isLessThan(result.totalOrders());
+    }
+
+    @Test
+    void umItemPorViagemNaoDaTempoComACacamba() {
+        RunResult result = play("c16", "", List.of(IR_C11 + LOTE_C16.formatted(1)));
+        assertThat(result.delivered()).isLessThan(result.totalOrders());
+    }
+
+    @Test
+    void tresRobosAtrasDoMesmoPedidoSeAtrapalham() {
+        String todos = IR_C11 + LOOP_C10.formatted("""
+                ir(shelf_x(item), shelf_y(item))
+                pick()
+                ir(dock_x(), dock_y())
+                drop()""");
+        RunResult result = play("c17", todos, List.of("", "", ""));
+        assertThat(result.delivered()).isLessThan(result.totalOrders());
+    }
+
+    @Test
+    void andarNaDirecaoDoAlvoPrendeORoboNoLabirinto() {
+        RunResult result = play("c18", "", List.of(solution("c12").get(1)));
+        assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
     /** c14: anda na horizontal primeiro; %s decide o que fazer quando move() é bloqueado. */
@@ -276,7 +409,12 @@ public class CurriculumTest {
         for (Contract c : Curriculum.all()) {
             Scenario s = c.scenario();
             assertThat(s.orders()).isNotEmpty();
-            assertThat(s.floor().robotStarts()).hasSize(c.number() >= 13 ? 2 : 1);
+            int robots = switch (c.id()) {
+                case "c13", "c14" -> 2;
+                case "c17" -> 3;
+                default -> 1;
+            };
+            assertThat(s.floor().robotStarts()).as(c.id()).hasSize(robots);
         }
     }
 

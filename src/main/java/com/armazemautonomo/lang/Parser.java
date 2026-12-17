@@ -16,7 +16,7 @@ public final class Parser {
 
     private static final Set<TokenType> EXPRESSION_START = EnumSet.of(
             TokenType.NUMBER, TokenType.STRING, TokenType.IDENT, TokenType.TRUE, TokenType.FALSE,
-            TokenType.NIL, TokenType.LPAREN, TokenType.MINUS, TokenType.NOT);
+            TokenType.NIL, TokenType.LPAREN, TokenType.LBRACKET, TokenType.MINUS, TokenType.NOT);
 
     private final List<Token> tokens;
     private int current;
@@ -41,6 +41,7 @@ public final class Parser {
             case FN -> fnDeclaration();
             case IF -> ifStatement();
             case WHILE -> whileStatement();
+            case FOR -> forStatement();
             case RETURN -> returnStatement();
             case BREAK -> {
                 advance();
@@ -114,6 +115,18 @@ public final class Parser {
         return new Ast.While(condition, body, whileToken.line());
     }
 
+    private Stmt forStatement() {
+        Token forToken = advance();
+        Token name = consume(TokenType.IDENT, "Esperado nome da variável depois de 'for'.");
+        consume(TokenType.IN, "Esperado 'in' depois de 'for " + name.lexeme() + "'.");
+        Expr iterable = expression();
+        Expr rangeEnd = match(TokenType.DOT_DOT) ? expression() : null;
+        consume(TokenType.DO, "Esperado 'do' depois de 'for " + name.lexeme() + " in ...'.");
+        List<Stmt> body = block("for", forToken);
+        consume(TokenType.END, "Esperado 'end' para fechar o 'for' da linha " + forToken.line() + ".");
+        return new Ast.For(name.lexeme(), iterable, rangeEnd, body, forToken.line());
+    }
+
     private Stmt returnStatement() {
         Token returnToken = advance();
         if (functionDepth == 0) {
@@ -128,8 +141,11 @@ public final class Parser {
         Expr expr = expression();
         if (check(TokenType.ASSIGN)) {
             Token assign = advance();
+            if (expr instanceof Ast.Index(Expr target, Expr index, int line)) {
+                return new Ast.SetIndex(target, index, expression(), line);
+            }
             if (!(expr instanceof Ast.Var(String name, int line))) {
-                throw errorAt(assign, "Só é possível atribuir valor a uma variável.");
+                throw errorAt(assign, "Só é possível atribuir valor a uma variável ou a um item de lista.");
             }
             return new Ast.Assign(name, expression(), line);
         }
@@ -214,7 +230,19 @@ public final class Parser {
             Token op = advance();
             return new Ast.Unary(op.type(), unary(), op.line());
         }
-        return primary();
+        return postfix();
+    }
+
+    /** Índices depois de um valor: {@code lista[i]}, {@code grade[y][x]}, {@code orders()[0]}. */
+    private Expr postfix() {
+        Expr expr = primary();
+        while (check(TokenType.LBRACKET)) {
+            Token open = advance();
+            Expr index = expression();
+            consume(TokenType.RBRACKET, "Esperado ']' para fechar o índice.");
+            expr = new Ast.Index(expr, index, open.line());
+        }
+        return expr;
     }
 
     private Expr primary() {
@@ -228,6 +256,16 @@ public final class Parser {
                 Expr inner = expression();
                 consume(TokenType.RPAREN, "Esperado ')' para fechar a expressão.");
                 yield inner;
+            }
+            case LBRACKET -> {
+                List<Expr> items = new ArrayList<>();
+                if (!check(TokenType.RBRACKET)) {
+                    do {
+                        items.add(expression());
+                    } while (match(TokenType.COMMA));
+                }
+                consume(TokenType.RBRACKET, "Esperado ']' para fechar a lista.");
+                yield new Ast.ListLiteral(List.copyOf(items), token.line());
             }
             case IDENT -> check(TokenType.LPAREN) ? call(token) : new Ast.Var(token.lexeme(), token.line());
             case EOF -> throw errorAt(token, "O código terminou no meio de uma expressão.");

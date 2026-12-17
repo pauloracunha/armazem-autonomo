@@ -30,6 +30,13 @@ class CompilerTest {
             "let x = 1 !x                       | 1 | use 'not'",
             "while true move(1) end             | 1 | Esperado 'do'",
             "while x < 5\\n  move(1)\\nend      | 1 | Esperado 'do'",
+            "let xs = [1, 2                     | 1 | Esperado ']' para fechar a lista",
+            "let xs = [1]\\nprint(xs[0)          | 2 | Esperado ']' para fechar o índice",
+            "for i 0..3 do end                  | 1 | Esperado 'in'",
+            "for i in 0..3\\n move(1)\\nend        | 1 | Esperado 'do'",
+            "for i in [1] do\\n move(1)           | 1 | Faltou 'end'",
+            "let r = 0.5                        | 1 | Intervalos usam dois pontos",
+            "f() = 1                            | 1 | item de lista",
     })
     void errosDeCompilacaoTemMensagemELinha(String source, int line, String message) {
         String code = source.replace("\\n", "\n");
@@ -58,5 +65,15 @@ class CompilerTest {
         Program program = Compiler.compile("let x = 2 * 3", NATIVES);
         assertThat(program.main().disassemble())
                 .contains("CONST", "MUL", "DEFINE_GLOBAL", "HALT");
+    }
+
+    @Test
+    void colchetesEForSoDepoisDeEnsinados() {
+        Vocabulary semListas = word -> word.equals(Vocabulary.LIST) || word.equals("for") || word.equals("in")
+                ? "'" + word + "' ainda não foi ensinado" : null;
+        assertThatThrownBy(() -> Compiler.compile("let xs = [1]", NATIVES, semListas))
+                .hasMessageContaining("'[]' ainda não foi ensinado");
+        assertThatThrownBy(() -> Compiler.compile("for i in 0..2 do move(1) end", NATIVES, semListas))
+                .hasMessageContaining("'for' ainda não foi ensinado");
     }
 }

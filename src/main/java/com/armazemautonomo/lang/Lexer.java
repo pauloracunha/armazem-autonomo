@@ -21,6 +21,8 @@ public final class Lexer {
             Map.entry("while", TokenType.WHILE),
             Map.entry("do", TokenType.DO),
             Map.entry("break", TokenType.BREAK),
+            Map.entry("for", TokenType.FOR),
+            Map.entry("in", TokenType.IN),
             Map.entry("and", TokenType.AND),
             Map.entry("or", TokenType.OR),
             Map.entry("not", TokenType.NOT),
@@ -59,6 +61,14 @@ public final class Lexer {
             case '(' -> add(TokenType.LPAREN);
             case ')' -> add(TokenType.RPAREN);
             case ',' -> add(TokenType.COMMA);
+            case '[' -> add(TokenType.LBRACKET);
+            case ']' -> add(TokenType.RBRACKET);
+            case '.' -> {
+                if (!match('.')) {
+                    throw error("Caractere inesperado '.'. Intervalos usam dois pontos: 0..n");
+                }
+                add(TokenType.DOT_DOT);
+            }
             case '+' -> add(TokenType.PLUS);
             case '-' -> add(TokenType.MINUS);
             case '*' -> add(TokenType.STAR);

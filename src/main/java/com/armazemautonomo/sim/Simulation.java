@@ -1,6 +1,7 @@
 package com.armazemautonomo.sim;
 
 import com.armazemautonomo.lang.NativeSpec;
+import com.armazemautonomo.lang.ScriptList;
 import com.armazemautonomo.lang.Program;
 import com.armazemautonomo.lang.ScriptRuntimeException;
 import com.armazemautonomo.lang.Vm;
@@ -54,7 +55,17 @@ public final class Simulation {
             new NativeSpec("dock_x", 0, false),
             new NativeSpec("dock_y", 0, false),
             new NativeSpec("can_move", 1, false),
-            new NativeSpec("print", 1, false));
+            new NativeSpec("print", 1, false),
+            // listas (executadas pela VM)
+            new NativeSpec("len", 1, false),
+            new NativeSpec("push", 2, false),
+            new NativeSpec("pop", 1, false),
+            new NativeSpec("remove", 2, false),
+            new NativeSpec("orders", 0, false),
+            // mapa do galpão
+            new NativeSpec("wall", 2, false),
+            new NativeSpec("width", 0, false),
+            new NativeSpec("height", 0, false));
 
     /** Ids dos "módulos" que os mutadores liberam (não estão na árvore). */
     public static final String MAINTENANCE = "manutencao";
@@ -178,6 +189,7 @@ public final class Simulation {
         }
         for (int id = 0; id < floor.robotStarts().size(); id++) {
             Robot robot = new Robot(id, floor.robotStarts().get(id));
+            robot.opCredit = limits.maxOpsBurst() - limits.maxOpsPerTick();
             if (rules.startHolding() != null) {
                 robot.cargo.add(rules.startHolding());
             }
@@ -295,7 +307,11 @@ public final class Simulation {
 
     private Vm.Status runRobot(Robot robot) {
         try {
-            return robot.vm.run(limits.maxOpsPerTick());
+            robot.opCredit = Math.min(limits.maxOpsBurst(), robot.opCredit + limits.maxOpsPerTick());
+            long before = robot.vm.totalOps();
+            Vm.Status status = robot.vm.run((int) robot.opCredit);
+            robot.opCredit -= robot.vm.totalOps() - before;
+            return status;
         } catch (ScriptRuntimeException e) {
             throw new RobotFailure(robot.id, e);
         }
@@ -492,6 +508,14 @@ public final class Simulation {
             case "robot_count" -> (long) robots.size();
             case "tick" -> (long) tick;
             case "order_count" -> (long) visiblePending().size();
+            case "orders" -> new ScriptList(visiblePending().stream().map(o -> o.order.item()).toList());
+            case "wall" -> {
+                Position p = new Position((int) number(robot, args.get(0), name, line),
+                        (int) number(robot, args.get(1), name, line));
+                yield !floor.tileAt(p).walkable();
+            }
+            case "width" -> (long) floor.width();
+            case "height" -> (long) floor.height();
             case "order" -> pendingAt(robot, args.getFirst(), name, line, o -> o.order.item());
             case "order_deadline" -> pendingAt(robot, args.getFirst(), name, line, o -> (long) o.order.deadline());
             case "order_value" -> pendingAt(robot, args.getFirst(), name, line, o -> (long) o.order.value());
@@ -768,6 +792,8 @@ public final class Simulation {
         /** Depurador: o que o script fez neste tick (vai no próximo quadro) e as globais já enviadas. */
         RunResult.Trace trace;
         final Map<String, String> seenGlobals = new HashMap<>();
+        /** Instruções que o robô ainda pode rodar sem agir (acumulam até {@link SimulationLimits#maxOpsBurst()}). */
+        long opCredit;
         /** Consertos que faltam para sair da pane (mutador Quebra); 0 = funcionando. */
         int broken;
 

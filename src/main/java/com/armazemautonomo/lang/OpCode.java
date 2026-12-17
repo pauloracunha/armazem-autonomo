@@ -34,6 +34,24 @@ public enum OpCode {
     /** Se o topo for verdadeiro salta para {@code a} mantendo-o; senão desempilha (usado por {@code or}). */
     JUMP_IF_TRUE_OR_POP,
 
+    /** Desempilha {@code a} valores e empilha uma lista com eles. */
+    BUILD_LIST,
+    /** Desempilha índice e lista; empilha o item. */
+    INDEX,
+    /** Desempilha valor, índice e lista; troca o item da lista. */
+    SET_INDEX,
+    /** Confere que o topo é uma lista e empilha a posição 0: o estado do {@code for} fica na pilha. */
+    FOR_LIST_PREP,
+    /**
+     * Com {@code [lista, i]} no topo: se ainda há item, avança i e empilha o item; senão salta para {@code a}
+     * (o código de lá desempilha o estado).
+     */
+    FOR_LIST_NEXT,
+    /** Confere que {@code [início, fim]} no topo são números. */
+    FOR_RANGE_PREP,
+    /** Com {@code [atual, fim]} no topo: se atual &lt; fim, empilha atual e avança; senão salta para {@code a}. */
+    FOR_RANGE_NEXT,
+
     /** Chama a função de nome {@code constants[a]} com {@code b} argumentos. */
     CALL,
     RETURN,

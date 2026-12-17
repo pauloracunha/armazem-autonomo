@@ -346,7 +346,8 @@ function setMode(mode) {
 // ================================================================ manual: só o que já foi ensinado
 
 const FUNCTIONS = new Set(["move", "pick", "drop", "wait", "x", "y", "holding", "robot_id", "robot_count", "tick",
-  "order_count", "order", "shelf_x", "shelf_y", "dock_x", "dock_y", "can_move", "print"]);
+  "order_count", "order", "shelf_x", "shelf_y", "dock_x", "dock_y", "can_move", "print",
+  "len", "push", "pop", "remove", "orders", "wall", "width", "height"]);
 const word = (w) => `<code>${escapeHtml(w)}${FUNCTIONS.has(w) ? "()" : ""}</code>`;
 
 const MANUAL = [
@@ -366,12 +367,19 @@ const MANUAL = [
     ["if", "if cond then … else … end", "escolhe um caminho; compare com == ou !="],
     ["elif", "elif cond then", "mais uma condição dentro do if"],
     ["not", "not   and   or", "inverte / exige as duas / basta uma"],
-    ["break", "break", "sai do while na hora"],
+    ["break", "break", "sai do while (ou do for) na hora"],
     ["false", "false   nil", "falso / nada (ex.: holding() de mãos vazias)"]] },
   { group: "Variáveis e funções", items: [
     ["let", "let nome = valor", "cria uma variável; depois nome = novo valor"],
     ["fn", "fn nome(a, b) … end", "cria uma função; declare fora do while"],
     ["return", "return valor", "devolve um valor e sai da função"]] },
+  { group: "Listas", items: [
+    ["[]", "[1, 2, 3]   xs[i]   xs[i] = v", "lista; o primeiro item é xs[0]"],
+    ["len", "len(xs)", "quantos itens a lista (ou o texto) tem"],
+    ["for", "for v in xs do … end", "repete para cada item da lista"],
+    ["in", "for i in 0..n do … end", "conta de 0 até n - 1"],
+    ["push", "push(xs, v)   pop(xs)", "põe no fim / tira do fim e devolve"],
+    ["remove", "remove(xs, i)", "tira o item i e devolve (remove(fila, 0) = primeiro da fila)"]] },
   { group: "Sensores", note: "grátis, não gastam tick", items: [
     ["order", "order(i)", "item do pedido i (0 = o mais antigo)"],
     ["order_count", "order_count()", "quantos pedidos estão esperando"],
@@ -382,7 +390,10 @@ const MANUAL = [
     ["can_move", "can_move(dir)", "a casa vizinha está livre?"],
     ["holding", "holding()", "o item na mão (ou nil)"],
     ["tick", "tick()", "o tick atual"],
-    ["robot_id", "robot_id()   robot_count()", "quem sou eu / quantos robôs"]] },
+    ["robot_id", "robot_id()   robot_count()", "quem sou eu / quantos robôs"],
+    ["orders", "orders()", "lista com o item de cada pedido esperando, do mais antigo ao mais novo"],
+    ["wall", "wall(x, y)", "a casa (x, y) é parede? (fora do galpão também conta)"],
+    ["width", "width()   height()", "tamanho do galpão"]] },
 ];
 
 const MODULE_DOCS = [
