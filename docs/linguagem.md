@@ -11,8 +11,9 @@ Comentários começam com `//`.
 | texto | `"parafuso"` |
 | booleano | `true`, `false` |
 | vazio | `nil` |
+| lista | `[1, "chip", [2, 3]]`, `[]` |
 
-`nil` e `false` são falsos; todo o resto é verdadeiro.
+`nil` e `false` são falsos; todo o resto é verdadeiro (inclusive `0`, `""` e `[]`).
 
 ## Variáveis
 
@@ -51,7 +52,39 @@ end
 while cond do
   if pronto then break end
 end
+
+for item in lista do     // uma vez para cada item
+  ...
+end
+
+for i in 0..n do         // i = 0, 1, ..., n - 1
+  ...
+end
 ```
+
+`break` sai do `while` ou do `for` mais interno. No `for` sobre uma lista, itens incluídos com `push` durante o
+laço também são visitados (útil numa busca em largura). O intervalo `a..b` só existe no `for`.
+
+## Listas
+
+```
+let estantes = [2, 4, 6, 8]
+print(estantes[0])       // 2 (o primeiro item é o 0)
+estantes[0] = 3          // troca um item
+push(estantes, 10)       // põe no fim
+let ultimo = pop(estantes)       // tira do fim e devolve (nil se vazia)
+let primeiro = remove(estantes, 0)   // tira o item 0 e devolve
+print(len(estantes))     // quantos itens (len também mede texto)
+let grade = [[0, 0], [0, 0]]
+grade[1][0] = 5
+```
+
+Listas são passadas por referência: uma função que recebe uma lista e faz `push` muda a lista de quem chamou.
+`==` compara os itens (`[1, 2] == [1, 2]` é `true`). Ler ou trocar um índice fora da lista é erro (para crescer,
+use `push`).
+
+Limites: 10.000 itens por lista, 10.000 caracteres por texto e cerca de 200.000 itens guardados por robô
+(contando todas as listas e textos que ele alcança pelas variáveis).
 
 ## Funções
 
@@ -88,6 +121,9 @@ com limite de profundidade.
 | `dock_x()`, `dock_y()` | posição da doca mais próxima |
 | `can_move(dir)` | `true` se a casa vizinha está livre (sem parede e sem robô) |
 | `robot_id()`, `robot_count()` | id deste robô (começa em 0) e total de robôs |
+| `orders()` | lista com o item de cada pedido esperando entrega, do mais antigo ao mais novo |
+| `wall(x, y)` | `true` se a casa é parede (ou fica fora do galpão); estantes e docas não são parede |
+| `width()`, `height()` | tamanho do galpão em casas |
 | `tick()` | tick atual |
 | `print(v)` | escreve no console |
 
@@ -129,7 +165,8 @@ Nada disso está disponível de uma vez. Cada palavra e função é ensinada por
 `end`, `true` · 7: `if`, `then`, `else`, `order` · 8: `order_count`, `wait` · 9: `let`, `elif`,
 `print` · 10: `x`, `y`, `shelf_x/y`, `dock_x/y` · 11: `fn`, `return` · 12: `can_move`, `not`,
 `and`, `or`, `holding`, `break`, `false`, `nil`, `tick` · 13: `robot_id`, `robot_count` ·
-14: nenhum comando novo, só a técnica de prioridade e desvio entre robôs).
+14: nenhum comando novo, só a técnica de prioridade e desvio entre robôs · 15: `[]` (listas), `len` ·
+16: `for`, `in`, `orders` · 17: `push`, `pop` · 18: `remove`, `wall`, `width`, `height`, com a busca em largura).
 O manual do jogo mostra só o que já foi ensinado.
 
 ## Regras da simulação
@@ -137,7 +174,9 @@ O manual do jogo mostra só o que já foi ensinado.
 1. Todos os robôs rodam o **mesmo código**. Use `robot_id()` para dividir o trabalho.
 2. A cada tick, cada robô executa até chamar uma ação. Os sensores enxergam o estado do começo do tick.
 3. As ações são resolvidas em ordem de id. Um robô não entra numa casa ocupada por outro robô.
-4. Um robô que executa mais de 10.000 operações sem agir gera erro (loop infinito).
+4. A cada tick o robô ganha 10.000 operações para rodar entre uma ação e outra; as que ele não usa acumulam até
+   100.000, para caber um cálculo grande de vez em quando (como uma busca em largura). Quem passa do que tem sem
+   agir gera erro (loop infinito).
 5. Os pedidos chegam ao longo do turno. Entregar no prazo paga o valor cheio; atrasado, metade.
 6. O turno termina quando o tempo acaba, quando todos os pedidos são entregues ou quando todos os
    robôs encerram o programa. Use um loop com `wait()` para esperar novos pedidos.

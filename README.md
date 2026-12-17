@@ -3,9 +3,9 @@
 Jogo de programação: você escreve o script que controla robôs de um centro de distribuição. Os robôs
 buscam itens nas prateleiras e entregam os pedidos na doca.
 
-O jogo ensina a programar **devagar**: uma trilha de 13 **contratos guiados** apresenta um comando
-por vez. No primeiro só existem `move` e `east`. `while`, `if`, variáveis, funções e o segundo
-robô aparecem cada um no contrato que precisa deles, com explicação, exemplo e dica. Usar algo
+O jogo ensina a programar **devagar**: uma trilha de 18 **contratos guiados** apresenta um comando
+por vez. No primeiro só existem `move` e `east`. `while`, `if`, variáveis, funções, o segundo
+robô, listas, `for` e a busca em largura aparecem cada um no contrato que precisa deles, com explicação, exemplo e dica. Usar algo
 ainda não ensinado dá um erro amigável dizendo em qual contrato ele aparece.
 
 A partir do contrato 6 abrem os **turnos livres**: cada entrega paga (valor cheio no prazo, metade

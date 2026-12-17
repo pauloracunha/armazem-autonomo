@@ -187,6 +187,21 @@ class SimulationTest {
     }
 
     @Test
+    void operacoesNaoUsadasAcumulamParaUmCalculoGrande() {
+        // cerca de 72 mil operações de uma vez: acima das 10 mil por tick, abaixo do acúmulo de 100 mil
+        String calculo = "let i = 0 while i < 8000 do i = i + 1 end ";
+        RunResult result = run(scenario(corridor(), 30, new Scenario.Order("caixa", 0, 29, 1)),
+                calculo + "while true do wait() end");
+        assertThat(result.status()).as(result.message()).isEqualTo(Status.FINISHED);
+        assertThat(result.ticks()).isEqualTo(30);
+        // dois cálculos seguidos sem agir passam do acúmulo
+        RunResult semFolga = run(scenario(corridor(), 30, new Scenario.Order("caixa", 0, 29, 1)),
+                calculo + calculo + "move(east)");
+        assertThat(semFolga.status()).isEqualTo(Status.RUNTIME_ERROR);
+        assertThat(semFolga.message()).contains("Loop infinito");
+    }
+
+    @Test
     void erroMantemODinheiroJaGanho() {
         RunResult result = run(scenario(corridor(), 50, new Scenario.Order("caixa", 0, 12, 10),
                 new Scenario.Order("caixa", 0, 40, 10)), FETCH_ONE + " move(\"x\")");

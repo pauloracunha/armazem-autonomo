@@ -364,6 +364,121 @@ public final class Curriculum {
                 List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0),
                         new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 130, Scenario.Rules.NORMAL);
+
+        add("c15", "Listas",
+                "Cada estante tem uma caixa só. Guarde onde ficam as quatro e esvazie uma por uma.",
+                List.of("Uma lista guarda vários valores em ordem: let estantes = [2, 4, 6, 8]. estantes[0] é o primeiro "
+                                + "(2) e estantes[3] o último (8). Também dá para trocar um item: estantes[0] = 3.",
+                        "len(lista) diz quantos itens ela tem. Com um contador i e while i < len(estantes), o robô passa "
+                                + "por todos os itens, um de cada vez.",
+                        "Aqui shelf_x(\"caixa\") aponta sempre a primeira estante, que esvazia logo na primeira entrega."),
+                """
+                        let estantes = [2, 4, 6, 8]
+                        let i = 0
+                        while i < len(estantes) do
+                          print(estantes[i])
+                          i = i + 1
+                        end""",
+                List.of(Vocabulary.LIST, "len"),
+                "As estantes estão na linha y = 1. Depois de cada entrega, passe para a próxima: i = i + 1.",
+                "",
+                80,
+                List.of("##########",
+                        "#.a.a.a.a#",
+                        "#........#",
+                        "#R.......#",
+                        "#D.......#",
+                        "##########"),
+                List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
+                100, new Scenario.Rules(null, false, false, 1, 1000, 1, 50, 50));
+
+        add("c16", "Para cada",
+                "O robô ganhou uma caçamba para 3 itens. Busque até 3 pedidos por viagem, ou não vai dar tempo.",
+                List.of("for item in lista do ... end roda o bloco uma vez para cada item da lista, sem contador. "
+                                + "for i in 0..n do ... end conta de 0 até n - 1.",
+                        "orders() devolve a fila de pedidos como uma lista, do mais antigo para o mais novo.",
+                        "Com a caçamba, pick() empilha até 3 itens e drop() na doca entrega todos os que têm pedido."),
+                """
+                        for item in orders() do
+                          print(item)
+                        end
+                        for i in 0..3 do
+                          print(i)   // 0, 1, 2
+                        end""",
+                List.of("for", "in", "orders"),
+                "Conte quantos itens já pegou na viagem e use break quando chegar a 3.",
+                "",
+                90,
+                List.of("##############",
+                        "#DR..a..b..c.#",
+                        "##############"),
+                List.of(new Arrival("tela", 0), new Arrival("caixa", 0), new Arrival("chip", 0),
+                        new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("caixa", 0),
+                        new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
+                110, new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50));
+
+        add("c17", "Dividir a frota",
+                "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
+                List.of("push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
+                                + "Comece com uma lista vazia, [], e encha com push.",
+                        "Percorra a lista de produtos e fique com os de posição i em que i % robot_count() == robot_id(): "
+                                + "o robô 0 fica com o 0 e o 3, o 1 com o 1, o 2 com o 2.",
+                        "Depois, cada robô só atende os pedidos de orders() que estão na lista dele."),
+                """
+                        let meus = []
+                        for i in 0..len(produtos) do
+                          if i % robot_count() == robot_id() then
+                            push(meus, produtos[i])
+                          end
+                        end""",
+                List.of("push", "pop"),
+                "Escreva tudo na aba Comum. Uma função que procura o primeiro pedido da sua lista ajuda: um for dentro "
+                        + "de outro for.",
+                "",
+                100,
+                List.of("#############",
+                        "#.a.d..b..c.#",
+                        "#...........#",
+                        "#...........#",
+                        "#.R....R..R.#",
+                        "#.D....D..D.#",
+                        "#############"),
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0),
+                        new Arrival("bateria", 8), new Arrival("tela", 12), new Arrival("caixa", 16),
+                        new Arrival("chip", 24), new Arrival("bateria", 30), new Arrival("tela", 36),
+                        new Arrival("caixa", 44), new Arrival("chip", 50), new Arrival("bateria", 56)),
+                110, Scenario.Rules.NORMAL);
+
+        add("c18", "Caminho mais curto",
+                "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
+                List.of("A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
+                                + "vizinhos deles, e assim por diante. Depois o robô anda sempre para o vizinho de distância menor.",
+                        "wall(x, y) diz se a casa é parede; width() e height() dão o tamanho do galpão. Guarde uma distância "
+                                + "por casa numa lista só, na posição y * width() + x.",
+                        "remove(lista, i) tira o item i e devolve: remove(fila, 0) atende o primeiro da fila. Cálculos "
+                                + "grandes cabem num tick: as operações que o robô não usa acumulam, até 100 mil."),
+                """
+                        let fila = [[tx, ty]]
+                        while len(fila) > 0 do
+                          let casa = remove(fila, 0)
+                          for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] do
+                            let nx = casa[0] + d[0]
+                            // ...
+                          end
+                        end""",
+                List.of("remove", "wall", "width", "height"),
+                "Faça uma função que devolve a lista de distâncias até (tx, ty) e use-a para escolher cada passo.",
+                "",
+                150,
+                List.of("#############",
+                        "#D....#....a#",
+                        "####.##.###.#",
+                        "#R.....#....#",
+                        "#.###.##.##.#",
+                        "#...#....#b.#",
+                        "#############"),
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0), new Arrival("chip", 0)),
+                220, Scenario.Rules.NORMAL);
     }
 
     private Curriculum() {
