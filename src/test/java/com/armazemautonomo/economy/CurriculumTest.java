@@ -171,8 +171,11 @@ public class CurriculumTest {
                 Arguments.of("c17", IR_C11 + """
                         let produtos = ["caixa", "chip", "tela", "bateria"]
                         let meus = []
-                        for i in 0..len(produtos) do
-                          if i % robot_count() == robot_id() then push(meus, produtos[i]) end
+                        let vez = 0
+                        for p in produtos do
+                          if vez == robot_id() then push(meus, p) end
+                          vez = vez + 1
+                          if vez == robot_count() then vez = 0 end
                         end
                         fn meu_pedido()
                           for item in orders() do

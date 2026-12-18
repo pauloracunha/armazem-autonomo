@@ -29,7 +29,7 @@ total = total + 1    // atualiza (precisa ter sido declarada)
 | Precedência | Operadores |
 |---|---|
 | maior | `-x` (negativo) |
-| | `*` `/` (divisão inteira) `%` |
+| | `*` `/` (divisão inteira) `%` (resto da divisão: `7 % 3` é 1) |
 | | `+` `-` (`+` com texto concatena) |
 | | `==` `!=` `<` `<=` `>` `>=` |
 | | `not` |

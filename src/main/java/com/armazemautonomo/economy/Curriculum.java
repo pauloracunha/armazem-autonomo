@@ -421,14 +421,21 @@ public final class Curriculum {
                 "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
                 List.of("push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
                                 + "Comece com uma lista vazia, [], e encha com push.",
-                        "Percorra a lista de produtos e fique com os de posição i em que i % robot_count() == robot_id(): "
-                                + "o robô 0 fica com o 0 e o 3, o 1 com o 1, o 2 com o 2.",
+                        "Divida os produtos como quem distribui cartas: o 1º vai para o robô 0, o 2º para o 1, o 3º para o 2 "
+                                + "e o 4º volta para o robô 0. A variável vez diz de quem é a vez; quando passa do último "
+                                + "robô, volta a 0. Cada robô guarda só os produtos da sua vez.",
                         "Depois, cada robô só atende os pedidos de orders() que estão na lista dele."),
                 """
+                        let produtos = ["caixa", "chip", "tela", "bateria"]
                         let meus = []
-                        for i in 0..len(produtos) do
-                          if i % robot_count() == robot_id() then
-                            push(meus, produtos[i])
+                        let vez = 0
+                        for p in produtos do
+                          if vez == robot_id() then
+                            push(meus, p)
+                          end
+                          vez = vez + 1
+                          if vez == robot_count() then
+                            vez = 0
                           end
                         end""",
                 List.of("push", "pop"),
@@ -454,7 +461,8 @@ public final class Curriculum {
                 List.of("A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
                                 + "vizinhos deles, e assim por diante. Depois o robô anda sempre para o vizinho de distância menor.",
                         "wall(x, y) diz se a casa é parede; width() e height() dão o tamanho do galpão. Guarde uma distância "
-                                + "por casa numa lista só, na posição y * width() + x.",
+                                + "por casa numa lista só: numere as casas linha por linha, e a casa (x, y) fica na posição "
+                                + "y * width() + x.",
                         "remove(lista, i) tira o item i e devolve: remove(fila, 0) atende o primeiro da fila. Cálculos "
                                 + "grandes cabem num tick: as operações que o robô não usa acumulam, até 100 mil."),
                 """
