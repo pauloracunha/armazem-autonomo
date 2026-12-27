@@ -23,7 +23,7 @@ public final class Curriculum {
     /** Contrato a partir do qual os turnos livres (economia) ficam disponíveis. */
     public static final String FREE_SHIFTS = "c20";
     /** Contrato que apresenta a aba Comum (código compartilhado entre robôs). */
-    public static final String COMMON_TAB = "c37";
+    public static final String COMMON_TAB = "c44";
 
     /** Capítulos da trilha guiada: o último contrato de cada um é o chefão, que dá a medalha. */
     public record Chapter(int number, String title, String badge, String first, String last) { }
@@ -41,7 +41,8 @@ public final class Curriculum {
             new Chapter(3, "Tomar decisões", "Despachante", "c12", "c18"),
             new Chapter(4, "Automatizar tarefas", "Automação", "c19", "c25"),
             new Chapter(5, "Organizar código", "Organizador", "c26", "c31"),
-            new Chapter(6, "Encontrar erros", "Detetive", "c32", "c36"));
+            new Chapter(6, "Encontrar erros", "Detetive", "c32", "c36"),
+            new Chapter(7, "Trabalhar com dados", "Inventarista", "c37", "c43"));
 
     /** Contratos que começam com um código com defeito: o código inicial é o que o jogador conserta. */
     private static final Set<String> BROKEN = Set.of("c32", "c33", "c34", "c35", "c36");
@@ -751,7 +752,151 @@ public final class Curriculum {
                 List.of(new Contract.Case(revisaoA,
                         List.of(new Arrival("bateria", 0), new Arrival("chip", 40), new Arrival("caixa", 80)), null, null)));
 
-        add("c37", "Dois robôs",
+        // Capítulo 7 · Trabalhar com dados. Uma lista guarda vários valores em ordem; o índice começa em zero.
+        var umaUnidade = new Scenario.Rules(null, false, false, 1, 1000, 1, 50, 50);
+        add("c37", "Endereços",
+                "Entregue duas caixas. Cada estante de caixa tem uma unidade só. Guarde as colunas numa lista e busque na posição 0 e depois na posição 2.",
+                List.of("Na lista [2, 4, 6], qual número está na posição 2?",
+                        "Uma lista guarda vários valores em ordem, entre colchetes: let estantes = [2, 4, 6].",
+                        "O índice é o número da posição e começa em zero: estantes[0] é 2 e estantes[2] é 6."),
+                """
+                        let estantes = [2, 4, 6]
+                        print(estantes[0])
+                        print(estantes[2])""",
+                List.of(Vocabulary.LIST),
+                "Uma função buscar(coluna) que anda até a coluna, pega, volta à doca e entrega serve para as duas viagens.",
+                "let estantes = [2, 4, 6]\n",
+                10,
+                List.of("#########", "#Ra.b.a.#", "#D......#", "#########"),
+                List.of(new Arrival("caixa", 0), new Arrival("caixa", 0)), 40, umaUnidade);
+
+        add("c38", "Estante transferida",
+                "O chip mudou da coluna 4 para a 5. Atualize a lista, imprima as três colunas e busque o chip na posição nova.",
+                List.of("Depois da troca, o que a lista guarda em cada posição?",
+                        "Dá para trocar um valor da lista pelo índice: estantes[1] = 5 substitui o segundo valor.",
+                        "Os outros valores continuam onde estavam. Só a posição 1 muda."),
+                """
+                        let precos = [10, 20, 30]
+                        precos[1] = 25
+                        print(precos[1])""",
+                List.of(),
+                "Imprima estantes[0], estantes[1] e estantes[2]. O console deve mostrar 2, 5 e 6.",
+                "let estantes = [2, 4, 6]\n",
+                10,
+                List.of("#########", "#Ra..ba.#", "#D......#", "#########"),
+                List.of(new Arrival("chip", 0)), 30, Scenario.Rules.NORMAL);
+
+        var inventario = List.of("##########",
+                "#.a.a.a.a#",
+                "#........#",
+                "#R.......#",
+                "#D.......#",
+                "##########");
+        add("c39", "Inventário",
+                "Cada estante tem uma caixa só. Guarde as quatro colunas numa lista e esvazie uma por uma.",
+                List.of("Com quatro estantes, quais são os índices? Existe estantes[4]?",
+                        "len(lista) diz quantos itens ela tem. Com um contador i e while i < len(estantes), o robô passa por todos, um de cada vez.",
+                        "O último índice é len(estantes) - 1. Pedir estantes[4] numa lista de quatro itens é um erro."),
+                """
+                        let estantes = [2, 4, 6, 8]
+                        let i = 0
+                        while i < len(estantes) do
+                          print(estantes[i])
+                          i = i + 1
+                        end""",
+                List.of("len"),
+                "As estantes estão na linha y = 1. Depois de cada entrega, passe para a próxima: i = i + 1.",
+                "",
+                10,
+                inventario,
+                List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
+                100, umaUnidade);
+
+        var fila = List.of("###########", "#DR.a.b.c.#", "###########");
+        add("c40", "Ler a fila",
+                "Imprima a fila de pedidos, um item por linha, e depois atenda todos. A fila muda de um mapa para o outro.",
+                List.of("Se dois pedidos forem de caixa, quantas vezes caixa aparece no console?",
+                        "orders() devolve a fila de pedidos como uma lista, do mais antigo para o mais novo.",
+                        "for item in lista do ... end roda o bloco uma vez para cada item da lista, na ordem, sem contador."),
+                """
+                        for cor in ["azul", "verde"] do
+                          print(cor)
+                        end""",
+                List.of("for", "in", "orders"),
+                "Primeiro o for com print. Depois, um while order_count() > 0 com uma viagem para order(0).",
+                "",
+                10,
+                fila, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0)),
+                80, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(fila, List.of(new Arrival("chip", 0), new Arrival("chip", 0), new Arrival("tela", 0)),
+                        null, List.of("chip", "chip", "tela"))));
+
+        var cacamba = new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50);
+        var lote = List.of("########", "#DR..a.#", "########");
+        add("c41", "Viagem em lote",
+                "A caçamba leva até 3 itens. Em cada viagem, pegue o que a fila pede, até 3, e entregue. Não traga nada a mais.",
+                List.of("Com 5 pedidos, quantos itens vão na primeira viagem? E na segunda?",
+                        "for i in 0..3 do ... end conta 0, 1 e 2: o número da direita fica de fora. O intervalo a..b só existe no for.",
+                        "Com a caçamba, pick() empilha itens e drop() entrega todos os que têm pedido. O que sobrar fica no robô."),
+                """
+                        for i in 0..3 do
+                          print(i)
+                        end""",
+                List.of(),
+                "Antes de cada viagem, guarde quantos itens pegar: order_count(), mas no máximo 3. Use esse número no for.",
+                "",
+                15,
+                lote, List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0),
+                        new Arrival("caixa", 0), new Arrival("caixa", 0)),
+                60, cacamba,
+                List.of(new Contract.Case(lote, List.of(new Arrival("caixa", 0), new Arrival("caixa", 0),
+                        new Arrival("caixa", 0), new Arrival("caixa", 0)), null, null)));
+
+        add("c42", "Separar produtos",
+                "Monte uma lista só com os pedidos de chip e imprima a lista. Não precisa entregar nada.",
+                List.of("Numa fila sem chips, o que a lista vai ter?",
+                        "[] é uma lista vazia. push(lista, valor) põe um valor no fim da lista.",
+                        "Filtrar é percorrer a fila e guardar só o que interessa: um if dentro do for decide o push."),
+                """
+                        let pares = []
+                        for n in [1, 2, 3, 4] do
+                          if n == 2 or n == 4 then
+                            push(pares, n)
+                          end
+                        end
+                        print(pares)""",
+                List.of("push"),
+                "Comece com let chips = []. No fim, print(chips).",
+                "",
+                10,
+                fila, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
+                10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(fila, List.of(new Arrival("caixa", 0), new Arrival("tela", 0)), null, List.of("[]"))));
+
+        add("c43", "Carga exata",
+                "Atenda todos os pedidos em lotes de até 3 itens. Releia a fila depois de cada entrega e volte sem sobras.",
+                List.of("Com sete pedidos e lotes de três, quantas viagens são? O que vai na última?",
+                        "Chefão do capítulo: nenhum comando novo. Combine orders(), for, push, len e a caçamba.",
+                        "Monte o lote no começo da viagem: uma lista vazia e um push para cada pedido, enquanto len(lote) < 3."),
+                """
+                        let lote = []
+                        for item in orders() do
+                          if len(lote) < 3 then
+                            push(lote, item)
+                          end
+                        end
+                        print(lote)""",
+                List.of(),
+                "Uma função que anda até uma coluna, para a direita ou para a esquerda, serve para cada estante do lote e para a doca.",
+                "",
+                25,
+                fila, List.of(new Arrival("tela", 0), new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0),
+                        new Arrival("tela", 0), new Arrival("chip", 0), new Arrival("caixa", 0)),
+                120, cacamba,
+                List.of(new Contract.Case(fila, List.of(new Arrival("chip", 0), new Arrival("chip", 0), new Arrival("tela", 0),
+                        new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)), null, null)));
+
+        add("c44", "Dois robôs",
                 "Um segundo robô entrou na equipe. Sozinho não dá tempo: dividam o trabalho.",
                 List.of("Compare as primeiras mensagens dos dois robôs. Por que o mesmo código imprime textos diferentes?",
                         "Cada robô tem a sua aba (R0, R1) com o código só dele. A aba Comum roda primeiro em todos: coloque lá as funções que os dois usam, como ir().",
@@ -779,7 +924,7 @@ public final class Curriculum {
                         new Arrival("caixa", 55), new Arrival("bateria", 55), new Arrival("chip", 70), new Arrival("tela", 70)),
                 150, Scenario.Rules.NORMAL);
 
-        add("c38", "Trânsito",
+        add("c45", "Trânsito",
                 "Os dois robôs buscam caixas na mesma estante e cruzam o mesmo corredor. Entreguem as 8 sem travar.",
                 List.of("Teste a regra de prioridade. Quando os robôs se encontram, qual espera e qual desvia?",
                         "Quando outro robô está na casa da frente, move() não anda e devolve false. Se os dois insistirem, "
@@ -811,61 +956,7 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 130, Scenario.Rules.NORMAL);
 
-        add("c39", "Listas",
-                "Cada estante tem uma caixa só. Guarde onde ficam as quatro e esvazie uma por uma.",
-                List.of("Preveja os quatro números impressos. O que acontece se o contador começar em 1?",
-                        "Uma lista guarda vários valores em ordem: let estantes = [2, 4, 6, 8]. estantes[0] é o primeiro "
-                                + "(2) e estantes[3] o último (8). Também dá para trocar um item: estantes[0] = 3.",
-                        "len(lista) diz quantos itens ela tem. Com um contador i e while i < len(estantes), o robô passa "
-                                + "por todos os itens, um de cada vez.",
-                        "Aqui shelf_x(\"caixa\") aponta sempre a primeira estante, que esvazia logo na primeira entrega."),
-                """
-                        let estantes = [2, 4, 6, 8]
-                        let i = 0
-                        while i < len(estantes) do
-                          print(estantes[i])
-                          i = i + 1
-                        end""",
-                List.of(Vocabulary.LIST, "len"),
-                "As estantes estão na linha y = 1. Depois de cada entrega, passe para a próxima: i = i + 1.",
-                "",
-                80,
-                List.of("##########",
-                        "#.a.a.a.a#",
-                        "#........#",
-                        "#R.......#",
-                        "#D.......#",
-                        "##########"),
-                List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
-                100, new Scenario.Rules(null, false, false, 1, 1000, 1, 50, 50));
-
-        add("c40", "Para cada",
-                "O robô ganhou uma caçamba para 3 itens. Busque até 3 pedidos por viagem, ou não vai dar tempo.",
-                List.of("Compare duas viagens. Quantos pedidos restam depois de cada entrega?",
-                        "for item in lista do ... end roda o bloco uma vez para cada item da lista, sem contador. "
-                                + "for i in 0..n do ... end conta de 0 até n - 1.",
-                        "orders() devolve a fila de pedidos como uma lista, do mais antigo para o mais novo.",
-                        "Com a caçamba, pick() empilha até 3 itens e drop() na doca entrega todos os que têm pedido."),
-                """
-                        for item in orders() do
-                          print(item)
-                        end
-                        for i in 0..3 do
-                          print(i)   // 0, 1, 2
-                        end""",
-                List.of("for", "in", "orders"),
-                "Conte quantos itens já pegou na viagem e use break quando chegar a 3.",
-                "",
-                90,
-                List.of("##############",
-                        "#DR..a..b..c.#",
-                        "##############"),
-                List.of(new Arrival("tela", 0), new Arrival("caixa", 0), new Arrival("chip", 0),
-                        new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("caixa", 0),
-                        new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
-                110, new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50));
-
-        add("c41", "Dividir a frota",
+        add("c46", "Dividir a frota",
                 "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
                 List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
                         "push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
@@ -887,7 +978,7 @@ public final class Curriculum {
                             vez = 0
                           end
                         end""",
-                List.of("push", "pop"),
+                List.of("pop"),
                 "Escreva tudo na aba Comum. Uma função que procura o primeiro pedido da sua lista ajuda: um for dentro "
                         + "de outro for.",
                 "",
@@ -905,7 +996,7 @@ public final class Curriculum {
                         new Arrival("caixa", 44), new Arrival("chip", 50), new Arrival("bateria", 56)),
                 110, Scenario.Rules.NORMAL);
 
-        add("c42", "Caminho mais curto",
+        add("c47", "Caminho mais curto",
                 "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
                 List.of("Desenhe as casas vizinhas da doca. Compare com a fila impressa. Por que uma parede fica de fora?",
                         "A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "

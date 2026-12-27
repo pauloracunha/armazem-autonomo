@@ -6,6 +6,7 @@ import com.armazemautonomo.sim.RunResult;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Contrato guiado: um desafio pequeno que ensina um conceito novo da linguagem.
@@ -42,6 +43,11 @@ public record Contract(
             expectedOutput = expectedOutput == null ? List.of() : List.copyOf(expectedOutput);
         }
     }
+
+    /** Contratos em que os pedidos só alimentam orders(): vale a saída do console, sem entregas. */
+    private static final Set<String> CONSOLE_ONLY = Set.of("c42");
+    /** Contratos com caçamba em que o robô precisa terminar sem carga sobrando. */
+    private static final Set<String> NO_LEFTOVER = Set.of("c41", "c43");
 
     private static final Map<Character, String> LEGEND = Map.of('a', "caixa", 'b', "chip", 'c', "tela", 'd', "bateria");
 
@@ -87,6 +93,9 @@ public record Contract(
             case "c23" -> List.of("8");
             case "c29" -> List.of("3", "2");
             case "c30" -> List.of("5", "10", "14", "3");
+            case "c38" -> List.of("2", "5", "6");
+            case "c40" -> List.of("caixa", "chip", "caixa");
+            case "c42" -> List.of("[\"chip\", \"chip\"]");
             default -> List.of();
         };
     }
@@ -114,7 +123,10 @@ public record Contract(
         if (caseCount() > 1 && result.totalOrders() == 0 && result.ticks() >= maxTicks) {
             return "Neste mapa o programa precisa terminar antes do fim do turno. Limite a repetição.";
         }
-        if (result.delivered() != result.totalOrders()) return result.message();
+        if (!CONSOLE_ONLY.contains(id) && result.delivered() != result.totalOrders()) return result.message();
+        if (NO_LEFTOVER.contains(id) && !result.frames().getLast().robots().getFirst().cargo().isEmpty()) {
+            return "Sobrou carga no robô. Pegue só o que a fila pede.";
+        }
         var expected = expectedOutput(caseIndex);
         if (expected.isEmpty()) return null;
         if (!expected.equals(result.logs().stream().map(RunResult.LogLine::text).toList())) {
