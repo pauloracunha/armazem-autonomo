@@ -79,7 +79,7 @@ public class GameController {
 
     @PostMapping("/me/shifts")
     public ShiftResponse runShift(@CurrentPlayer UUID token, @Valid @RequestBody ShiftRequest request) {
-        PlayerService.ShiftOutcome outcome = service.runShift(token, request.code(), request.robots(), request.mode());
+        PlayerService.ShiftOutcome outcome = service.runShift(token, request.code(), request.robots(), request.mode(), Boolean.TRUE.equals(request.practice()));
         Scenario scenario = outcome.scenario();
         return new ShiftResponse(outcome.mode(), outcome.number(),
                 outcome.contract() == null ? null : outcome.contract().id(), outcome.completed(),

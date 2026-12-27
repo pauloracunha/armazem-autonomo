@@ -46,7 +46,7 @@ public class PlayerService {
             end
             """;
 
-    /** Esqueleto para quem já conhece variáveis e pedidos (contrato 9 em diante). */
+    /** Esqueleto para quem já conhece variáveis e pedidos. */
     public static final String STARTER_ROBOT = """
             // Os pedidos chegam ao longo do turno: espere com wait() quando não houver nenhum.
             while true do
@@ -70,7 +70,7 @@ public class PlayerService {
 
     /** Código inicial do turno livre, só com o que o jogador já aprendeu. */
     public static String starterFor(Player player) {
-        return Curriculum.learned(player.getContracts()).contains("let") ? STARTER_ROBOT : STARTER_LOOP;
+        return Curriculum.learned(player.getContracts()).contains("order_count") ? STARTER_ROBOT : STARTER_LOOP;
     }
 
     private final PlayerRepository players;
@@ -230,10 +230,13 @@ public class PlayerService {
      * Só pode ser usado o que a trilha já ensinou.
      */
     @Transactional
-    public ShiftOutcome runShift(UUID id, String common, List<String> robotScripts, Mode requested) {
+    public ShiftOutcome runShift(UUID id, String common, List<String> robotScripts, Mode requested, boolean practice) {
         Player player = get(id);
         player.touch(Instant.now(clock));
         Mode mode = requested == null ? defaultMode(player) : requested;
+        if (practice && (mode != Mode.CONTRACT || !player.getContracts().contains("c05"))) {
+            throw new GameRuleException("O treino de contratos abre após Doca escondida.");
+        }
         if (mode == Mode.CONTRACT) {
             player.setContractScripts(common, robotScripts);
         } else {
@@ -268,11 +271,11 @@ public class PlayerService {
         RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
 
         if (mode == Mode.CONTRACT) {
-            boolean completed = result.status() == RunResult.Status.FINISHED && result.delivered() == result.totalOrders();
-            if (completed) {
+            boolean completed = contract.completed(result);
+            if (completed && !practice) {
                 player.completeContract(contract.id(), contract.reward());
             }
-            return new ShiftOutcome(mode, number, contract, completed, completed ? contract.reward() : 0,
+            return new ShiftOutcome(mode, number, contract, completed, completed && !practice ? contract.reward() : 0,
                     scenario, result, player.getMoney(), null, false, 0, 0, player.reputation(), player.reputation(),
                     null, 0, List.of(), null);
         }

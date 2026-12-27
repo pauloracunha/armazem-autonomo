@@ -47,7 +47,7 @@ class GameControllerTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** Turno livre com o que se sabe no contrato 6: buscar a caixa em loop, sem if. */
+    /** Turno livre com o que se sabe no contrato de repetição: buscar a caixa em loop, sem if. */
     private static final String FREE_LOOP = """
             while true do
               move(north) move(north) move(north)
@@ -102,14 +102,32 @@ class GameControllerTest {
     }
 
     void completeUpTo(String lastId) throws Exception {
-        for (int i = 1; i <= Integer.parseInt(lastId.substring(1)); i++) {
-            String id = "c%02d".formatted(i);
+        for (var c : com.armazemautonomo.economy.Curriculum.all()) {
+            String id = c.id();
             List<String> sol = CurriculumTest.solution(id);
             play(sol.getFirst(), sol.subList(1, sol.size()), null)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.contract").value(id))
                     .andExpect(jsonPath("$.completed").value(true));
+            if (id.equals(lastId)) return;
         }
+        throw new AssertionError(lastId);
+    }
+
+    @Test
+    void treinoExigePrimeiroCapituloENaoPagaNemAvanca() throws Exception {
+        var body = JSON.writeValueAsString(Map.of("code", "", "robots", List.of(CurriculumTest.solution("c06").get(1)),
+                "mode", "CONTRACT", "practice", true));
+        mvc.perform(post("/api/players/me/shifts").header("X-Player-Token", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+        completeUpTo("c05");
+        mvc.perform(post("/api/players/me/shifts").header("X-Player-Token", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.completed").value(true))
+                .andExpect(jsonPath("$.earnings").value(0));
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.money").value(30))
+                .andExpect(jsonPath("$.contract.number").value(6));
     }
 
     @Test
@@ -152,11 +170,11 @@ class GameControllerTest {
 
     @Test
     void depoisDaRepeticaoTurnoLivrePagaEArvoreLibera() throws Exception {
-        completeUpTo("c06");
+        completeUpTo("c13");
         mvc.perform(get("/api/players/me").header("X-Player-Token", token))
                 .andExpect(jsonPath("$.freeShifts").value(true))
-                .andExpect(jsonPath("$.money").value(50))
-                .andExpect(jsonPath("$.contract.id").value("c07"));
+                .andExpect(jsonPath("$.money").value(95))
+                .andExpect(jsonPath("$.contract.id").value("c14"));
 
         for (int i = 1; i <= 2; i++) {
             play("", List.of(FREE_LOOP), "FREE")
@@ -180,7 +198,7 @@ class GameControllerTest {
 
         mvc.perform(post("/api/players/me/upgrades/robo-2").header("X-Player-Token", token))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail", containsString("Contrato 13")));
+                .andExpect(jsonPath("$.detail", containsString("Contrato 20")));
         mvc.perform(post("/api/players/me/upgrades/turno-longo").header("X-Player-Token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stats.maxTicks").value(200))
@@ -305,7 +323,7 @@ class GameControllerTest {
 
     @Test
     void turnosAutomaticosPagamMetadeComTetoDeOitoHoras() throws Exception {
-        completeUpTo("c06");
+        completeUpTo("c13");
         mvc.perform(put("/api/players/me/code").header("X-Player-Token", token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON.writeValueAsString(Map.of("code", "", "robots", List.of(FREE_LOOP), "mode", "FREE"))))

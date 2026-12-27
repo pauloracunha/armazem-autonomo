@@ -218,12 +218,12 @@ public final class GameDtos {
     /** O contrato atual, com a aula e o cenário. */
     public record ContractView(String id, int number, String title, String goal, List<String> lesson, String example,
                                List<String> unlocks, String hint, String starter, long reward, int maxTicks,
-                               FloorView floor, List<OrderView> orders) {
+                               FloorView floor, List<OrderView> orders, List<String> expectedOutput) {
 
         static ContractView of(Contract c) {
             Scenario s = c.scenario();
             return new ContractView(c.id(), c.number(), c.title(), c.goal(), c.lesson(), c.example(), c.unlocks(),
-                    c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s), OrderView.of(s));
+                    c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s), OrderView.of(s), c.expectedOutput());
         }
     }
 
@@ -264,7 +264,7 @@ public final class GameDtos {
      */
     public record ShiftRequest(@NotNull @Size(max = 20_000) String code,
                                @Size(max = PlayerService.MAX_ROBOT_SCRIPTS) List<@Size(max = 20_000) String> robots,
-                               PlayerService.Mode mode) { }
+                               PlayerService.Mode mode, Boolean practice) { }
 
     /** @param mode de qual modo é o código (padrão: turno livre) */
     public record CodeRequest(@NotNull @Size(max = 20_000) String code,
