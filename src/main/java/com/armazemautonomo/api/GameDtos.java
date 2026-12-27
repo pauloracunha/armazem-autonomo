@@ -229,13 +229,13 @@ public final class GameDtos {
     public record ContractView(String id, int number, String title, String goal, List<String> lesson, String example,
                                List<String> unlocks, String hint, String starter, long reward, int maxTicks,
                                FloorView floor, List<OrderView> orders, List<String> expectedOutput,
-                               ChapterView chapter, int cases) {
+                               ChapterView chapter, int cases, boolean broken) {
 
         static ContractView of(Contract c) {
             Scenario s = c.scenario();
             return new ContractView(c.id(), c.number(), c.title(), c.goal(), c.lesson(), c.example(), c.unlocks(),
                     c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s), OrderView.of(s), c.expectedOutput(),
-                    ChapterView.of(c), c.caseCount());
+                    ChapterView.of(c), c.caseCount(), Curriculum.startsBroken(c));
         }
     }
 

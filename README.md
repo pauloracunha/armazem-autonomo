@@ -3,13 +3,14 @@
 Jogo de programação: você escreve o script que controla robôs de um centro de distribuição. Os robôs
 buscam itens nas prateleiras e entregam os pedidos na doca.
 
-O jogo ensina a programar **devagar**: uma trilha de 37 **contratos guiados** apresenta um comando
+O jogo ensina a programar **devagar**: uma trilha de 42 **contratos guiados** apresenta um comando
 por vez. No primeiro só existem `move` e `east`. `while`, `if`, variáveis, funções, o segundo
 robô, listas, `for` e a busca em largura aparecem cada um no contrato que precisa deles, com explicação, exemplo e dica. Usar algo
 ainda não ensinado dá um erro amigável dizendo em qual contrato ele aparece.
 
-Os cinco primeiros capítulos da [ementa de 60 contratos](docs/ementa-60-contratos.md) ocupam as posições 1 a 31.
+Os seis primeiros capítulos da [ementa de 60 contratos](docs/ementa-60-contratos.md) ocupam as posições 1 a 36.
 A partir do capítulo 3 (Tomar decisões), muitos contratos têm vários mapas e o mesmo código precisa resolver todos.
+No capítulo 6 (Encontrar erros), cada contrato começa com um código com defeito para consertar com o replay e o depurador.
 Após o 5º, **Treinar** executa o código no contrato atual sem avançar nem pagar a recompensa.
 O treino salva o código no editor.
 
@@ -40,7 +41,7 @@ superar o próprio recorde do dia paga a diferença. E **medalhas** premiam téc
 
 Nos turnos livres as estantes têm **estoque limitado** que se repõe aos poucos: com a frota
 crescendo, uma estante só não dá conta, e o galpão maior passa a valer pelas estantes extras. As melhorias também exigem contratos concluídos
-(o 3º robô, por exemplo, só depois do contrato 33, "Trânsito", que ensina a evitar travamentos).
+(o 3º robô, por exemplo, só depois do contrato 38, "Trânsito", que ensina a evitar travamentos).
 
 Cada turno livre é diferente (quantidade de pedidos, rajadas, pedidos ⚡ urgentes) e premia código
 melhor, não só código que funciona:
