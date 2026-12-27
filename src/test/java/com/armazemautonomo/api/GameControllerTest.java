@@ -198,7 +198,7 @@ class GameControllerTest {
 
         mvc.perform(post("/api/players/me/upgrades/robo-2").header("X-Player-Token", token))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail", containsString("Contrato 27")));
+                .andExpect(jsonPath("$.detail", containsString("Contrato 32")));
         mvc.perform(post("/api/players/me/upgrades/turno-longo").header("X-Player-Token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stats.maxTicks").value(200))

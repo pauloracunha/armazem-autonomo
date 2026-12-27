@@ -85,6 +85,8 @@ public record Contract(
             case "c12" -> List.of("true");
             case "c19" -> List.of("4");
             case "c23" -> List.of("8");
+            case "c29" -> List.of("3", "2");
+            case "c30" -> List.of("5", "10", "14", "3");
             default -> List.of();
         };
     }
