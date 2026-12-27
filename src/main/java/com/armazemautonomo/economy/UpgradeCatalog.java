@@ -24,10 +24,10 @@ public final class UpgradeCatalog {
 
     static {
         // frota
-        add("robo-2", Category.FROTA, "Segundo robô", "Mais um robô nos turnos livres, com a sua própria aba de código.", 150, "c26");
-        add("robo-3", Category.FROTA, "Terceiro robô", "Frota de três. Cuidado com engarrafamentos nos corredores.", 1000, "robo-2", "galpao-2", "c27");
+        add("robo-2", Category.FROTA, "Segundo robô", "Mais um robô nos turnos livres, com a sua própria aba de código.", 150, "c27");
+        add("robo-3", Category.FROTA, "Terceiro robô", "Frota de três. Cuidado com engarrafamentos nos corredores.", 1000, "robo-2", "galpao-2", "c28");
         add("robo-4", Category.FROTA, "Quarto robô", "Frota de quatro.", 3200, "robo-3", "galpao-3");
-        add("garra-2", Category.FROTA, "Caçamba dupla", "Cada robô carrega 2 itens: atenda dois pedidos numa viagem só. drop() entrega tudo que tiver pedido. Libera cargo_count() e cargo(i).", 900, "c24", "galpao-2");
+        add("garra-2", Category.FROTA, "Caçamba dupla", "Cada robô carrega 2 itens: atenda dois pedidos numa viagem só. drop() entrega tudo que tiver pedido. Libera cargo_count() e cargo(i).", 900, "c26", "galpao-2");
         add("garra-3", Category.FROTA, "Caçamba tripla", "Três itens por viagem. Rende mais nos galpões grandes, onde a ida até a doca é longa.", 2600, "garra-2", "galpao-3");
         // galpão
         add("galpao-2", Category.GALPAO, "Ampliação: ala leste", "O galpão cresce para 12×8, com uma ilha de paredes no meio e estantes extras dos produtos que você já vende.", 350, "c23");
@@ -43,7 +43,7 @@ public final class UpgradeCatalog {
         add("linha-tela", Category.PRODUTOS, "Linha de telas", "Novo produto: tela. Vale $30 por entrega.", 700, "linha-chip", "galpao-2");
         add("linha-bateria", Category.PRODUTOS, "Linha de baterias", "Novo produto: bateria. Vale $50 por entrega.", 2400, "linha-tela", "galpao-3");
         // operação
-        add("turno-longo", Category.OPERACAO, "Turno estendido", "Turno de 200 ticks em vez de 120, com mais pedidos.", 250, "c19");
+        add("turno-longo", Category.OPERACAO, "Turno estendido", "Turno de 200 ticks em vez de 120, com mais pedidos.", 250, "c20");
         add("cliente-fiel", Category.OPERACAO, "Clientes fiéis", "Entrega atrasada paga 75% do valor em vez de 50%.", 400, "turno-longo");
         add("demanda-alta", Category.OPERACAO, "Equipe comercial", "+30% de pedidos por turno.", 550, "robo-2");
         add("frete-expresso", Category.OPERACAO, "Frete expresso", "Entrega expressa (até a metade do prazo) paga +100% em vez de +50%.", 900, "scanner");
