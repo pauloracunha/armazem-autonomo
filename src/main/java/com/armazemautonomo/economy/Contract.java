@@ -83,6 +83,8 @@ public record Contract(
             case "c10" -> List.of("12", "6");
             case "c11" -> List.of("3", "6");
             case "c12" -> List.of("true");
+            case "c19" -> List.of("4");
+            case "c23" -> List.of("8");
             default -> List.of();
         };
     }
@@ -93,7 +95,8 @@ public record Contract(
 
     /**
      * Por que o caso não foi resolvido, ou nulo se foi. Nos contratos com vários mapas, bater ou tentar pegar
-     * sem poder (ou entregar o que ninguém pediu) também reprova: a ideia é decidir antes de agir.
+     * sem poder (ou entregar o que ninguém pediu) também reprova: a ideia é decidir antes de agir. Num mapa sem
+     * pedidos, o programa precisa terminar antes do fim do turno.
      */
     public String failure(RunResult result, int caseIndex) {
         if (result.status() != RunResult.Status.FINISHED) return result.message();
@@ -105,6 +108,9 @@ public record Contract(
         }
         if (caseCount() > 1 && result.count(RunResult.EventType.DROP_FAILED) > 0) {
             return "Um drop() falhou. Só entregue quando houver pedido daquilo que o robô carrega.";
+        }
+        if (caseCount() > 1 && result.totalOrders() == 0 && result.ticks() >= maxTicks) {
+            return "Neste mapa o programa precisa terminar antes do fim do turno. Limite a repetição.";
         }
         if (result.delivered() != result.totalOrders()) return result.message();
         var expected = expectedOutput(caseIndex);

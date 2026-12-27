@@ -165,16 +165,16 @@ class GameControllerTest {
     void turnoLivreSoDepoisDoContratoDeRepeticao() throws Exception {
         play("", List.of("move(east)"), "FREE")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail", containsString("Repetição")));
+                .andExpect(jsonPath("$.detail", containsString("Rota circular")));
     }
 
     @Test
     void depoisDaRepeticaoTurnoLivrePagaEArvoreLibera() throws Exception {
-        completeUpTo("c19");
+        completeUpTo("c20");
         mvc.perform(get("/api/players/me").header("X-Player-Token", token))
                 .andExpect(jsonPath("$.freeShifts").value(true))
-                .andExpect(jsonPath("$.money").value(170))
-                .andExpect(jsonPath("$.contract.id").value("c20"));
+                .andExpect(jsonPath("$.money").value(180))
+                .andExpect(jsonPath("$.contract.id").value("c21"));
 
         for (int i = 1; i <= 2; i++) {
             play("", List.of(FREE_LOOP), "FREE")
@@ -198,7 +198,7 @@ class GameControllerTest {
 
         mvc.perform(post("/api/players/me/upgrades/robo-2").header("X-Player-Token", token))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail", containsString("Contrato 26")));
+                .andExpect(jsonPath("$.detail", containsString("Contrato 27")));
         mvc.perform(post("/api/players/me/upgrades/turno-longo").header("X-Player-Token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stats.maxTicks").value(200))
@@ -323,7 +323,7 @@ class GameControllerTest {
 
     @Test
     void turnosAutomaticosPagamMetadeComTetoDeOitoHoras() throws Exception {
-        completeUpTo("c19");
+        completeUpTo("c20");
         mvc.perform(put("/api/players/me/code").header("X-Player-Token", token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON.writeValueAsString(Map.of("code", "", "robots", List.of(FREE_LOOP), "mode", "FREE"))))

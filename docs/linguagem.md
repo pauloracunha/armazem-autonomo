@@ -168,15 +168,16 @@ na ordem abaixo.
 | 1–5 | 1 · `move`, `east` · 2 · `pick` · 3 · `drop` · 4 · `west` · 5 · duas viagens |
 | 6–11 | 6 · `let` · 7 · `north`, `south` · 8 · `print` · 9–11 · saldo, lotes e fechamento |
 | 12–18 | 12 · `can_move`, `true`, `false` · 13 · `if`, `then`, `end` · 14 · `else`, `order` · 15 · `elif` · 16 · `holding`, `nil` · 17 · `and`, `or`, `not` · 18 · triagem |
-| 19–25 | 19 · `while`, `do` · 20 · pedidos em sequência · 21 · `order_count`, `wait` · 22 · três produtos · 23 · `x`, `y`, `shelf_x/y`, `dock_x/y` · 24 · `fn`, `return` · 25 · `break`, `tick` |
-| 26–27 | 26 · `robot_id`, `robot_count` · 27 · prioridade e desvio |
-| 28–31 | 28 · `[]`, `len` · 29 · `for`, `in`, `orders` · 30 · `push`, `pop` · 31 · `remove`, `wall`, `width`, `height` |
+| 19–25 | 19 · `while`, `do` · 20 · `while true` · 21 · `order_count`, `wait` · 22 · `x`, `y`, `shelf_x/y` · 23 · `dock_x/y` · 24 · `break`, `tick` · 25 · plantão |
+| 26–28 | 26 · `fn`, `return` · 27 · `robot_id`, `robot_count` · 28 · prioridade e desvio |
+| 29–32 | 29 · `[]`, `len` · 30 · `for`, `in`, `orders` · 31 · `push`, `pop` · 32 · `remove`, `wall`, `width`, `height` |
 
-Nos contratos 8 a 11, o programa continua após a última entrega para permitir imprimir o resultado.
+Nos contratos 8 a 11, 19 e 23, o programa continua após a última entrega para permitir imprimir o resultado.
 O console deve conter somente as linhas pedidas. No 9 e no 11, a ordem dos prints em relação às ações também conta.
 
-Os contratos 12 a 18 têm vários mapas. O mesmo código roda em cada um e só passa se resolver todos sem bater,
-sem `pick()` recusado e sem entregar o que ninguém pediu. Um mapa sem pedidos termina quando o programa acaba.
+Os contratos 12 a 18 e 21 a 25 têm vários mapas. O mesmo código roda em cada um e só passa se resolver todos sem bater,
+sem `pick()` recusado e sem entregar o que ninguém pediu. Um mapa sem pedidos termina quando o programa acaba, e o
+programa precisa acabar antes do fim do turno.
 
 O manual do jogo mostra só o que já foi ensinado.
 
