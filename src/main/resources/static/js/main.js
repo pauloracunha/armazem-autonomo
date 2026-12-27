@@ -953,7 +953,7 @@ function renderShop() {
   $("trail").innerHTML = p.contracts.map((c) => `
     <li class="${c.done ? "done" : c.current ? "current" : "locked"}">
       <span>${c.done ? "✓" : c.current ? "▶" : "🔒"} ${pad(c.number, 2)}</span>
-      <b>${escapeHtml(c.title)}${c.done && chapterBadges.has(c.id) ? " · 🏅 " + chapterBadges.get(c.id) : ""}</b>
+      <b>${escapeHtml(c.title)}${c.done && c.badge ? " · 🏅 " + escapeHtml(c.badge) : ""}</b>
       <small>${c.done || c.current ? novelty(c.unlocks) : ""}</small>
     </li>`).join("");
   $("history").innerHTML = p.history.length
@@ -1163,21 +1163,21 @@ function sample(code) {
   return `<pre class="sample">${code.split("\n").map(highlightLine).join("\n")}</pre>`;
 }
 
-const chapterBadges = new Map([["c05", "Primeira rota"], ["c11", "Conferente"]]);
-
-function lessonHelp(c) {
-  if (c.number > 11) return `<details class="hint-box"><summary>💡 Precisa de uma dica?</summary><p>${escapeHtml(c.hint)}</p></details>`;
+function lessonHelp(c, expected = c.expectedOutput) {
+  if (!c.chapter) return `<details class="hint-box"><summary>💡 Precisa de uma dica?</summary><p>${escapeHtml(c.hint)}</p></details>`;
   return `<details class="hint-box"><summary>1 · Pense antes de rodar</summary>
     <p>${escapeHtml(c.lesson[0])}</p>
     <details><summary>2 · Onde conferir?</summary>
-      <p>${c.expectedOutput.length ? "Compare cada linha do console com o objetivo. Confira a carga no replay." : "Avance uma casa por vez no replay e conte os passos até cada parada."}</p>
+      <p>${expected.length ? "Compare cada linha do console com o objetivo. Confira a carga no replay."
+        : c.cases > 1 ? "O replay mostra o mapa que falhou. Avance um passo por vez e veja qual pergunta deu a resposta errada."
+        : "Avance uma casa por vez no replay e conte os passos até cada parada."}</p>
       <details><summary>3 · Ver uma pista</summary><p>${escapeHtml(c.hint)}</p></details>
     </details></details>`;
 }
 
-function lessonFeedback(c, result) {
-  if (!c.expectedOutput.length) return escapeHtml(result.message);
-  const expected = c.expectedOutput;
+function lessonFeedback(c, result, shift = {}) {
+  const expected = shift.expectedOutput ?? c.expectedOutput;
+  if (!expected.length) return escapeHtml(shift.caseFailure ?? result.message);
   const actual = result.logs.map(l => l.text);
   const i = expected.findIndex((text, index) => actual[index] !== text);
   if (i >= 0) return `Linha ${i + 1} do console · Esperado <code>${escapeHtml(expected[i])}</code>. Recebido <code>${escapeHtml(actual[i] ?? "sem saída")}</code>.`;
@@ -1191,19 +1191,19 @@ function contractBriefing() {
   const p = state.player;
   const c = p.contract;
   const r0 = editors.robots[0];
-  const badge = chapterBadges.get(c.id);
-  const chapter = c.number <= 5 ? "1 · Pensar como programador" : "2 · Guardar informações";
+  const ch = c.chapter;
   const canStarter = c.starter && r0.value.trim() !== c.starter.trim();
   openModal(`
     <p class="kicker">CONTRATO ${pad(c.number, 2)} DE ${pad(p.contracts.length, 2)} · RECOMPENSA ${money(c.reward)}</p>
-    ${c.number <= 11 ? `<p class="hud-label">Capítulo ${chapter} · ${c.number <= 5 ? c.number : c.number - 5}/${c.number <= 5 ? 5 : 6}</p>` : ""}
-    <h2 class="modal-title">${badge ? "🏆 Chefão · " : ""}${escapeHtml(c.title)}</h2>
-    ${c.number <= 11 ? `<p class="brief-text"><strong>Antes de começar</strong> · ${escapeHtml(c.lesson[0])}</p>` : ""}
+    ${ch ? `<p class="hud-label">Capítulo ${ch.number} · ${escapeHtml(ch.title)} · ${ch.position}/${ch.size}</p>` : ""}
+    <h2 class="modal-title">${ch?.badge ? "🏆 Chefão · " : ""}${escapeHtml(c.title)}</h2>
+    ${ch ? `<p class="brief-text"><strong>Antes de começar</strong> · ${escapeHtml(c.lesson[0])}</p>` : ""}
     <p class="goal">🎯 ${escapeHtml(c.goal)}</p>
+    ${c.cases > 1 ? `<p class="brief-text">🗺️ <strong>${c.cases} mapas</strong> · o mesmo código roda em todos e só passa se resolver cada um, sem batidas.</p>` : ""}
     <div class="new-words"><span class="hud-label">NOVIDADE</span>${novelty(c.unlocks)}</div>
     ${c.lesson.slice(1).map((t) => `<p class="brief-text">${escapeHtml(t)}</p>`).join("")}
     ${sample(c.example)}
-    ${c.number > 11 ? `<p class="brief-text"><strong>Experimente</strong> · ${escapeHtml(c.lesson[0])}</p>` : ""}
+    ${!ch ? `<p class="brief-text"><strong>Experimente</strong> · ${escapeHtml(c.lesson[0])}</p>` : ""}
     ${lessonHelp(c)}
     <div class="modal-actions">
       <button class="pbtn" data-action="manual">? Manual</button>
@@ -1228,7 +1228,7 @@ function showContractOutcome(r, shift, played, previous) {
   const crashed = r.status === "RUNTIME_ERROR";
   if (shift.practice) {
     openModal(`<h2 class="modal-title">Treino · ${shift.completed ? "Objetivo atingido" : "Tente de novo"}</h2>
-      <p class="brief-text">${crashed ? escapeHtml(r.message) : shift.completed ? "Use Executar para concluir o contrato." : lessonFeedback(played, r)}</p>
+      <p class="brief-text">${crashed ? escapeHtml(r.message) : shift.completed ? "Use Executar para concluir o contrato." : lessonFeedback(played, r, shift)}</p>
       <p class="hint">Sem prêmio ou avanço na trilha.</p>
       <div class="modal-actions"><button class="pbtn" data-action="replay">Replay</button>
       <button class="pbtn primary" data-action="edit">Voltar ao editor</button></div>`, { replay, edit: () => currentEditor().textarea.focus() });
@@ -1246,7 +1246,7 @@ function showContractOutcome(r, shift, played, previous) {
       <div class="payout"><span>RECOMPENSA</span><b data-count="${shift.earnings}" data-prefix="+$">+$0</b></div>
       <p class="brief-text">${played.unlocks.length ? `Agora você sabe usar: ${novelty(played.unlocks)}`
         : "Você aplicou o que aprendeu."}</p>
-      ${chapterBadges.has(played.id) ? `<p class="record">🏅 Medalha · ${chapterBadges.get(played.id)}</p>` : ""}
+      ${played.chapter?.badge ? `<p class="record">🏅 Medalha · ${escapeHtml(played.chapter.badge)}</p>` : ""}
       ${played.id === "c05" ? '<p class="brief-text">Treino liberado. Experimente seu código sem avançar no contrato.</p>' : ""}
       ${freeUnlocked ? `<p class="record">🏭 TURNOS LIVRES LIBERADOS: ganhe dinheiro e invista na árvore de melhorias!</p>` : ""}
       ${newlyAvailable.length ? `<p class="brief-text">Liberado na árvore: <b>${newlyAvailable.map((u) => escapeHtml(u.name)).join(", ")}</b></p>` : ""}
@@ -1268,13 +1268,13 @@ function showContractOutcome(r, shift, played, previous) {
   }
   crashed ? sfx.error() : sfx.fail();
   openModal(`
-    <p class="kicker">CONTRATO ${pad(played.number, 2)} · ${r.totalOrders ? r.delivered + "/" + r.totalOrders + " entregues" : "Console"}</p>
+    <p class="kicker">CONTRATO ${pad(played.number, 2)}${shift.caseCount > 1 ? ` · MAPA ${shift.caseNumber} DE ${shift.caseCount}` : ""} · ${r.totalOrders ? r.delivered + "/" + r.totalOrders + " entregues" : (shift.expectedOutput ?? played.expectedOutput).length ? "Console" : "Sem pedidos"}</p>
     <h2 class="modal-title big ${crashed ? "error" : "fail"}">${crashed ? "PANE NO ROBÔ" : "AINDA NÃO"}</h2>
-    <p class="brief-text">${crashed ? `Linha ${r.error.line}: ${escapeHtml(r.error.message)}` : lessonFeedback(played, r)}</p>
+    <p class="brief-text">${crashed ? `Linha ${r.error.line}: ${escapeHtml(r.error.message)}` : lessonFeedback(played, r, shift)}</p>
     <p class="goal">🎯 ${escapeHtml(played.goal)}</p>
     ${r.frames[0].robots.length > 1 ? trafficHtml(trafficReport(r.frames), r.frames[0].robots.length) : ""}
-    ${lessonHelp(played)}
-    <p class="hint">${played.expectedOutput.length ? "Compare o console, linha por linha, com o objetivo." : "Assista ao replay passo a passo (→) para ver onde o robô se perdeu."}</p>
+    ${lessonHelp(played, shift.expectedOutput ?? played.expectedOutput)}
+    <p class="hint">${(shift.expectedOutput ?? played.expectedOutput).length ? "Compare o console, linha por linha, com o objetivo." : "Assista ao replay passo a passo (→) para ver onde o robô se perdeu."}</p>
     <div class="modal-actions">
       <button class="pbtn" data-action="replay">⟲ Replay</button>
       <button class="pbtn" data-action="lesson">📋 Rever a aula</button>
@@ -1530,7 +1530,8 @@ function updateHud(force = false) {
   const orders = state.level.orders;
   const contract = state.mode === "CONTRACT" && (state.shift?.mode ?? "CONTRACT") === "CONTRACT" && state.player.contract;
   $("hud-cash").textContent = contract ? money((state.playedContract ?? state.player.contract).reward) : money(state.cash[index] ?? 0);
-  $("hud-delivered").textContent = !orders.length ? "Console" : `${delivered.size}/${orders.length} entregues`;
+  const consoleTask = state.mode === "CONTRACT" && (state.shift?.expectedOutput ?? state.player?.contract?.expectedOutput ?? []).length;
+  $("hud-delivered").textContent = orders.length ? `${delivered.size}/${orders.length} entregues` : consoleTask ? "Console" : "Sem pedidos";
   const combo = f && !contract ? state.combo?.[index] ?? 1 : 1;
   $("hud-combo").hidden = combo <= 1;
   $("hud-combo").textContent = `COMBO ×${combo.toLocaleString("pt-BR", { minimumFractionDigits: 1 })}`;

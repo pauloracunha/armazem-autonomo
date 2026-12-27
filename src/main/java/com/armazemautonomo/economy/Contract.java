@@ -15,6 +15,7 @@ import java.util.Map;
  * @param example  trecho de código ilustrando o conceito
  * @param plan     planta em texto (legenda de {@link FloorPlanParser}; a-d = caixa, chip, tela, bateria)
  * @param orders   itens pedidos, com o tick de chegada de cada um
+ * @param extraCases outros mapas em que o mesmo código precisa funcionar (o primeiro caso é o do próprio contrato)
  */
 public record Contract(
         String id,
@@ -30,17 +31,49 @@ public record Contract(
         List<String> plan,
         List<Arrival> orders,
         int maxTicks,
-        Scenario.Rules rules) {
+        Scenario.Rules rules,
+        List<Case> extraCases) {
 
     public record Arrival(String item, int tick) { }
+
+    /** Mais um mapa do contrato: planta, pedidos, o que o robô já carrega e a saída esperada no console. */
+    public record Case(List<String> plan, List<Arrival> orders, String startHolding, List<String> expectedOutput) {
+        public Case {
+            expectedOutput = expectedOutput == null ? List.of() : List.copyOf(expectedOutput);
+        }
+    }
 
     private static final Map<Character, String> LEGEND = Map.of('a', "caixa", 'b', "chip", 'c', "tela", 'd', "bateria");
 
     public Scenario scenario() {
-        var floor = FloorPlanParser.parse("contrato-" + number, plan, LEGEND);
+        return scenario(0);
+    }
+
+    /** Quantos mapas o mesmo código precisa resolver. */
+    public int caseCount() {
+        return 1 + extraCases.size();
+    }
+
+    public Scenario scenario(int caseIndex) {
+        List<String> casePlan = caseIndex == 0 ? plan : extraCases.get(caseIndex - 1).plan();
+        List<Arrival> caseOrders = caseIndex == 0 ? orders : extraCases.get(caseIndex - 1).orders();
+        Scenario.Rules caseRules = caseIndex == 0 ? rules : withHolding(extraCases.get(caseIndex - 1).startHolding());
+        var floor = FloorPlanParser.parse("contrato-" + number, casePlan, LEGEND);
         // nos contratos o que vale é concluir: os pedidos não têm valor nem prazo apertado
-        var list = orders.stream().map(a -> new Scenario.Order(a.item(), a.tick(), maxTicks, 0)).toList();
-        return new Scenario(floor, list, maxTicks, rules, !expectedOutput().isEmpty());
+        var list = caseOrders.stream().map(a -> new Scenario.Order(a.item(), a.tick(), maxTicks, 0)).toList();
+        // sem pedidos, o caso termina quando o programa acaba
+        boolean runToEnd = !expectedOutput(caseIndex).isEmpty() || caseOrders.isEmpty();
+        return new Scenario(floor, list, maxTicks, caseRules, runToEnd);
+    }
+
+    private Scenario.Rules withHolding(String item) {
+        return new Scenario.Rules(item, rules.autoDeliver(), rules.earlyBonus(), rules.stockCapacity(),
+                rules.restockTicks(), rules.carryCapacity(), rules.latePercent(), rules.expressPercent(),
+                rules.combo(), rules.mutators(), rules.seed());
+    }
+
+    public List<String> expectedOutput(int caseIndex) {
+        return caseIndex == 0 ? expectedOutput() : extraCases.get(caseIndex - 1).expectedOutput();
     }
 
     public List<String> expectedOutput() {
@@ -49,22 +82,47 @@ public record Contract(
             case "c09" -> List.of("0", "1", "0");
             case "c10" -> List.of("12", "6");
             case "c11" -> List.of("3", "6");
+            case "c12" -> List.of("true");
             default -> List.of();
         };
     }
 
     public boolean completed(RunResult result) {
-        if (result.status() != RunResult.Status.FINISHED || result.delivered() != result.totalOrders()) return false;
-        var expected = expectedOutput();
-        if (expected.isEmpty()) return true;
-        if (!expected.equals(result.logs().stream().map(RunResult.LogLine::text).toList())) return false;
+        return failure(result, 0) == null;
+    }
+
+    /**
+     * Por que o caso não foi resolvido, ou nulo se foi. Nos contratos com vários mapas, bater ou tentar pegar
+     * sem poder (ou entregar o que ninguém pediu) também reprova: a ideia é decidir antes de agir.
+     */
+    public String failure(RunResult result, int caseIndex) {
+        if (result.status() != RunResult.Status.FINISHED) return result.message();
+        if (caseCount() > 1 && result.count(RunResult.EventType.BUMP) > 0) {
+            return "O robô bateu. Pergunte com can_move antes de andar.";
+        }
+        if (caseCount() > 1 && result.count(RunResult.EventType.PICK_FAILED) > 0) {
+            return "Um pick() falhou. Confira o que o robô já carrega e onde ele está antes de pegar.";
+        }
+        if (caseCount() > 1 && result.count(RunResult.EventType.DROP_FAILED) > 0) {
+            return "Um drop() falhou. Só entregue quando houver pedido daquilo que o robô carrega.";
+        }
+        if (result.delivered() != result.totalOrders()) return result.message();
+        var expected = expectedOutput(caseIndex);
+        if (expected.isEmpty()) return null;
+        if (!expected.equals(result.logs().stream().map(RunResult.LogLine::text).toList())) {
+            return "A saída do console não confere.";
+        }
         // Os sensores e prints veem o quadro anterior à ação do tick.
         for (int i = 0; i < expected.size(); i++) {
             var frame = result.frames().get(result.logs().get(i).tick() - 1);
             if (id.equals("c09") && (frame.robots().getFirst().cargo().size() != (i == 1 ? 1 : 0)
-                    || frame.deliveredOrders().size() != (i == 2 ? 1 : 0))) return false;
-            if (id.equals("c11") && frame.deliveredOrders().size() != i + 1) return false;
+                    || frame.deliveredOrders().size() != (i == 2 ? 1 : 0))) {
+                return "Os valores estão certos. Confira se cada print() vem no momento indicado, depois da ação correspondente.";
+            }
+            if (id.equals("c11") && frame.deliveredOrders().size() != i + 1) {
+                return "Os valores estão certos. Confira se cada print() vem no momento indicado, depois da ação correspondente.";
+            }
         }
-        return true;
+        return null;
     }
 }

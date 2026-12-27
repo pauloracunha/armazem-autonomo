@@ -124,13 +124,99 @@ public class CurriculumTest {
                         saldo = saldo + 5 - 2
                         print(saldo)
                         """)),
-                Arguments.of("c12", "", List.of(rep("move(north)", 2) + rep("move(east)", 2) + "pick()\n"
-                        + rep("move(west)", 2) + rep("move(south)", 4) + "drop()")),
-                Arguments.of("c13", "", List.of("while true do\n" + rep("move(east)", 3) + "pick()\n"
-                        + rep("move(west)", 4) + "drop()\nmove(east)\nend")),
-                Arguments.of("c14", "", List.of("while true do\n" + C07_BODY + "end")),
-                Arguments.of("c15", "", List.of("while true do\nif order_count() == 0 then\nwait()\nelse\n" + C07_BODY + "end\nend")),
+                Arguments.of("c12", "", List.of("print(can_move(east))")),
+                Arguments.of("c13", "", List.of("""
+                        if can_move(east) then
+                          move(east)
+                          move(east)
+                          drop()
+                        end
+                        """)),
+                Arguments.of("c14", "", List.of("""
+                        let item = order(0)
+                        if item == "caixa" then
+                          move(east)
+                          move(east)
+                          pick()
+                          move(west)
+                          move(west)
+                          move(west)
+                        else
+                          move(east)
+                          move(east)
+                          move(east)
+                          move(east)
+                          pick()
+                          move(west)
+                          move(west)
+                          move(west)
+                          move(west)
+                          move(west)
+                        end
+                        drop()
+                        """)),
+                Arguments.of("c15", "", List.of("""
+                        let item = order(0)
+                        let passos = 2
+                        if item == "caixa" then
+                          move(east) move(east)
+                        elif item == "chip" then
+                          move(east) move(east) move(east) move(east)
+                        else
+                          move(east) move(east) move(east) move(east) move(east) move(east)
+                        end
+                        pick()
+                        if item == "caixa" then
+                          move(west) move(west)
+                        elif item == "chip" then
+                          move(west) move(west) move(west) move(west)
+                        else
+                          move(west) move(west) move(west) move(west) move(west) move(west)
+                        end
+                        move(west)
+                        drop()
+                        """)),
                 Arguments.of("c16", "", List.of("""
+                        if holding() == nil then
+                          move(east)
+                          move(east)
+                          pick()
+                          move(west)
+                          move(west)
+                        end
+                        move(west)
+                        drop()
+                        """)),
+                Arguments.of("c17", "", List.of("""
+                        let carga = holding()
+                        if can_move(east) and (carga == "caixa" or carga == "chip") then
+                          move(east)
+                          move(east)
+                          drop()
+                        end
+                        """)),
+                Arguments.of("c18", "", List.of("""
+                        if holding() == nil then
+                          if order(0) == "caixa" then
+                            if can_move(north) then
+                              move(north) move(north) pick() move(south) move(south)
+                            else
+                              move(east) move(north) move(north) move(west) pick()
+                              move(east) move(south) move(south) move(west)
+                            end
+                          else
+                            move(east) move(east) move(north) move(north) pick()
+                            move(south) move(south) move(west) move(west)
+                          end
+                        end
+                        move(west)
+                        drop()
+                        """)),
+                Arguments.of("c19", "", List.of("while true do\n" + rep("move(east)", 3) + "pick()\n"
+                        + rep("move(west)", 4) + "drop()\nmove(east)\nend")),
+                Arguments.of("c20", "", List.of("while true do\n" + C07_BODY + "end")),
+                Arguments.of("c21", "", List.of("while true do\nif order_count() == 0 then\nwait()\nelse\n" + C07_BODY + "end\nend")),
+                Arguments.of("c22", "", List.of("""
                         while true do
                           if order_count() == 0 then
                             wait()
@@ -158,19 +244,19 @@ public class CurriculumTest {
                           end
                         end
                         """)),
-                Arguments.of("c17", "", List.of(LOOP_C10.formatted("""
+                Arguments.of("c23", "", List.of(LOOP_C10.formatted("""
                         while y() > shelf_y(item) do move(north) end
                         while x() < shelf_x(item) do move(east) end
                         pick()
                         while x() > dock_x() do move(west) end
                         while y() < dock_y() do move(south) end
                         drop()"""))),
-                Arguments.of("c18", "", List.of(IR_C11 + LOOP_C10.formatted("""
+                Arguments.of("c24", "", List.of(IR_C11 + LOOP_C10.formatted("""
                         ir(shelf_x(item), shelf_y(item))
                         pick()
                         ir(dock_x(), dock_y())
                         drop()"""))),
-                Arguments.of("c19", "", List.of("""
+                Arguments.of("c25", "", List.of("""
                         fn ir(tx, ty)
                           while y() > ty do
                             if can_move(north) then move(north) else move(east) end
@@ -186,14 +272,14 @@ public class CurriculumTest {
                         pick()
                         ir(dock_x(), dock_y())
                         drop()"""))),
-                Arguments.of("c20", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip"), atender("tela", "bateria"))),
-                Arguments.of("c21", TRANSITO.formatted("""
+                Arguments.of("c26", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip"), atender("tela", "bateria"))),
+                Arguments.of("c27", TRANSITO.formatted("""
                         if robot_id() == 0 then
                             wait()
                           elif not move(north) then
                             move(south)
                           end"""), List.of("", "")),
-                Arguments.of("c22", "", List.of(IR_C11 + """
+                Arguments.of("c28", "", List.of(IR_C11 + """
                         let estantes = [2, 4, 6, 8]
                         let i = 0
                         while i < len(estantes) do
@@ -204,8 +290,8 @@ public class CurriculumTest {
                           i = i + 1
                         end
                         """)),
-                Arguments.of("c23", "", List.of(IR_C11 + LOTE_C16.formatted(3))),
-                Arguments.of("c24", IR_C11 + """
+                Arguments.of("c29", "", List.of(IR_C11 + LOTE_C16.formatted(3))),
+                Arguments.of("c30", IR_C11 + """
                         let produtos = ["caixa", "chip", "tela", "bateria"]
                         let meus = []
                         let vez = 0
@@ -234,7 +320,7 @@ public class CurriculumTest {
                           end
                         end
                         """, List.of("", "", "")),
-                Arguments.of("c25", "", List.of(BFS_C18 + LOOP_C10.formatted("""
+                Arguments.of("c31", "", List.of(BFS_C18 + LOOP_C10.formatted("""
                         ir(shelf_x(item), shelf_y(item))
                         pick()
                         ir(dock_x(), dock_y())
@@ -300,7 +386,7 @@ public class CurriculumTest {
 
     @Test
     void listasSaoNecessariasQuandoCadaEstanteTemUmaCaixa() {
-        RunResult result = play("c22", "", List.of(IR_C11 + LOOP_C10.formatted("""
+        RunResult result = play("c28", "", List.of(IR_C11 + LOOP_C10.formatted("""
                 ir(shelf_x(item), shelf_y(item))
                 pick()
                 ir(dock_x(), dock_y())
@@ -310,7 +396,7 @@ public class CurriculumTest {
 
     @Test
     void umItemPorViagemNaoDaTempoComACacamba() {
-        RunResult result = play("c23", "", List.of(IR_C11 + LOTE_C16.formatted(1)));
+        RunResult result = play("c29", "", List.of(IR_C11 + LOTE_C16.formatted(1)));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -321,13 +407,13 @@ public class CurriculumTest {
                 pick()
                 ir(dock_x(), dock_y())
                 drop()""");
-        RunResult result = play("c24", todos, List.of("", "", ""));
+        RunResult result = play("c30", todos, List.of("", "", ""));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
     @Test
     void andarNaDirecaoDoAlvoPrendeORoboNoLabirinto() {
-        RunResult result = play("c25", "", List.of(solution("c19").get(1)));
+        RunResult result = play("c31", "", List.of(solution("c25").get(1)));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -360,7 +446,7 @@ public class CurriculumTest {
 
     @Test
     void semPrioridadeOsRobosTravam() {
-        RunResult result = play("c21", TRANSITO.formatted("wait()"), List.of("", ""));
+        RunResult result = play("c27", TRANSITO.formatted("wait()"), List.of("", ""));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -387,12 +473,28 @@ public class CurriculumTest {
     }
 
     static RunResult play(String id, String common, List<String> robots) {
+        return play(id, common, robots, 0);
+    }
+
+    static RunResult play(String id, String common, List<String> robots, int caseIndex) {
         Contract contract = Curriculum.find(id).orElseThrow();
         Set<String> done = before(id);
-        Scenario scenario = contract.scenario();
+        Scenario scenario = contract.scenario(caseIndex);
         FleetProgram fleet = FleetProgram.compile(common, robots, scenario.floor().robotStarts().size(),
                 Simulation.natives(Set.of(), Curriculum.refusal(done)), Curriculum.vocabulary(done));
         return Simulation.run(scenario, fleet, SimulationLimits.DEFAULT, Set.of());
+    }
+
+    /** O primeiro caso que o código não resolve (índice e motivo), ou nulo se resolve todos. */
+    static String firstFailure(String id, String common, List<String> robots) {
+        Contract contract = Curriculum.find(id).orElseThrow();
+        for (int i = 0; i < contract.caseCount(); i++) {
+            String failure = contract.failure(play(id, common, robots, i), i);
+            if (failure != null) {
+                return "caso " + (i + 1) + ": " + failure;
+            }
+        }
+        return null;
     }
 
     @ParameterizedTest(name = "{0}")
@@ -400,7 +502,44 @@ public class CurriculumTest {
     void todoContratoTemSolucaoSoComOQueFoiEnsinado(String id, String common, List<String> robots) {
         RunResult result = play(id, common, robots);
         assertThat(result.status()).as(result.message()).isEqualTo(RunResult.Status.FINISHED);
-        assertThat(Curriculum.find(id).orElseThrow().completed(result)).as("%s: %s", id, result.logs()).isTrue();
+        assertThat(firstFailure(id, common, robots)).as("%s: %s", id, result.logs()).isNull();
+    }
+
+    @Test
+    void decisoesPrecisamFuncionarEmTodosOsMapas() {
+        // sem if, o mesmo caminho serve para um mapa e falha no outro
+        assertThat(firstFailure("c12", "", List.of("print(true)"))).startsWith("caso 2");
+        assertThat(firstFailure("c13", "", List.of("move(east) move(east) drop()"))).startsWith("caso 2");
+        String soCaixa = "move(east) move(east) pick() move(west) move(west) move(west) drop()";
+        assertThat(firstFailure("c14", "", List.of(soCaixa))).startsWith("caso 2");
+        String soCaixaEChip = """
+                let item = order(0)
+                if item == "caixa" then
+                  move(east) move(east) pick() move(west) move(west) move(west)
+                else
+                  move(east) move(east) move(east) move(east) pick()
+                  move(west) move(west) move(west) move(west) move(west)
+                end
+                drop()
+                """;
+        assertThat(firstFailure("c15", "", List.of(soCaixaEChip))).startsWith("caso 3");
+        String sempreBusca = "move(east) move(east) pick() move(west) move(west) move(west) drop()";
+        assertThat(firstFailure("c16", "", List.of(sempreBusca))).startsWith("caso 2");
+        String qualquerCarga = "if can_move(east) and holding() != nil then move(east) move(east) drop() end";
+        assertThat(firstFailure("c17", "", List.of(qualquerCarga))).startsWith("caso 4");
+        String semDesvio = """
+                if holding() == nil then
+                  if order(0) == "caixa" then
+                    move(north) move(north) pick() move(south) move(south)
+                  else
+                    move(east) move(east) move(north) move(north) pick()
+                    move(south) move(south) move(west) move(west)
+                  end
+                end
+                move(west)
+                drop()
+                """;
+        assertThat(firstFailure("c18", "", List.of(semDesvio))).startsWith("caso 2");
     }
 
     @Test
@@ -441,13 +580,13 @@ public class CurriculumTest {
 
     @Test
     void codigoDoContratoAnteriorNaoBastaParaEsperarPedidos() {
-        RunResult result = play("c15", "", List.of("while true do\n" + C07_BODY + "end"));
+        RunResult result = play("c21", "", List.of("while true do\n" + C07_BODY + "end"));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
     @Test
     void umRoboSoNaoDaContaDoContratoDeDupla() {
-        RunResult result = play("c20", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip").replace("meu_pedido(\"caixa\", \"chip\")", "order(0)")));
+        RunResult result = play("c26", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip").replace("meu_pedido(\"caixa\", \"chip\")", "order(0)")));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -473,8 +612,8 @@ public class CurriculumTest {
             Scenario s = c.scenario();
             if (s.orders().isEmpty()) assertThat(c.expectedOutput()).isNotEmpty();
             int robots = switch (c.id()) {
-                case "c20", "c21" -> 2;
-                case "c24" -> 3;
+                case "c26", "c27" -> 2;
+                case "c30" -> 3;
                 default -> 1;
             };
             assertThat(s.floor().robotStarts()).as(c.id()).hasSize(robots);
