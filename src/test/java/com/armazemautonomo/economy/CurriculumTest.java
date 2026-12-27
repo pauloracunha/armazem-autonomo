@@ -362,14 +362,19 @@ public class CurriculumTest {
                         pick()
                         ir(dock_x(), dock_y())
                         drop()"""))),
-                Arguments.of("c32", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip"), atender("tela", "bateria"))),
-                Arguments.of("c33", TRANSITO.formatted("""
+                Arguments.of("c32", "", List.of(starter("c32").replace("passos = passos + 1\n", "passos = passos + 1\nend\n"))),
+                Arguments.of("c33", "", List.of(starter("c33").replace("<=", "<"))),
+                Arguments.of("c34", "", List.of(starter("c34").replace("proximo = passos + 1", "passos = passos + 1"))),
+                Arguments.of("c35", "", List.of(starter("c35").replace("while entregas < 3 do\n", "while entregas < 3 do\nitem = order(0)\n"))),
+                Arguments.of("c36", "", List.of(starter("c36").replace("  let item = order(0)\n", "  while order_count() == 0 do wait() end\n  let item = order(0)\n"))),
+                Arguments.of("c37", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip"), atender("tela", "bateria"))),
+                Arguments.of("c38", TRANSITO.formatted("""
                         if robot_id() == 0 then
                             wait()
                           elif not move(north) then
                             move(south)
                           end"""), List.of("", "")),
-                Arguments.of("c34", "", List.of(IR_C11 + """
+                Arguments.of("c39", "", List.of(IR_C11 + """
                         let estantes = [2, 4, 6, 8]
                         let i = 0
                         while i < len(estantes) do
@@ -380,8 +385,8 @@ public class CurriculumTest {
                           i = i + 1
                         end
                         """)),
-                Arguments.of("c35", "", List.of(IR_C11 + LOTE_C16.formatted(3))),
-                Arguments.of("c36", IR_C11 + """
+                Arguments.of("c40", "", List.of(IR_C11 + LOTE_C16.formatted(3))),
+                Arguments.of("c41", IR_C11 + """
                         let produtos = ["caixa", "chip", "tela", "bateria"]
                         let meus = []
                         let vez = 0
@@ -410,7 +415,7 @@ public class CurriculumTest {
                           end
                         end
                         """, List.of("", "", "")),
-                Arguments.of("c37", "", List.of(BFS_C18 + LOOP_C10.formatted("""
+                Arguments.of("c42", "", List.of(BFS_C18 + LOOP_C10.formatted("""
                         ir(shelf_x(item), shelf_y(item))
                         pick()
                         ir(dock_x(), dock_y())
@@ -476,7 +481,7 @@ public class CurriculumTest {
 
     @Test
     void listasSaoNecessariasQuandoCadaEstanteTemUmaCaixa() {
-        RunResult result = play("c34", "", List.of(IR_C11 + LOOP_C10.formatted("""
+        RunResult result = play("c39", "", List.of(IR_C11 + LOOP_C10.formatted("""
                 ir(shelf_x(item), shelf_y(item))
                 pick()
                 ir(dock_x(), dock_y())
@@ -486,7 +491,7 @@ public class CurriculumTest {
 
     @Test
     void umItemPorViagemNaoDaTempoComACacamba() {
-        RunResult result = play("c35", "", List.of(IR_C11 + LOTE_C16.formatted(1)));
+        RunResult result = play("c40", "", List.of(IR_C11 + LOTE_C16.formatted(1)));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -497,13 +502,13 @@ public class CurriculumTest {
                 pick()
                 ir(dock_x(), dock_y())
                 drop()""");
-        RunResult result = play("c36", todos, List.of("", "", ""));
+        RunResult result = play("c41", todos, List.of("", "", ""));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
     @Test
     void andarNaDirecaoDoAlvoPrendeORoboNoLabirinto() {
-        RunResult result = play("c37", "", List.of(DESVIO));
+        RunResult result = play("c42", "", List.of(DESVIO));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -536,8 +541,12 @@ public class CurriculumTest {
 
     @Test
     void semPrioridadeOsRobosTravam() {
-        RunResult result = play("c33", TRANSITO.formatted("wait()"), List.of("", ""));
+        RunResult result = play("c38", TRANSITO.formatted("wait()"), List.of("", ""));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
+    }
+
+    static String starter(String id) {
+        return Curriculum.find(id).orElseThrow().starter();
     }
 
     /** Solução de referência de um contrato: [comum, robô 0, robô 1...]. */
@@ -679,6 +688,26 @@ public class CurriculumTest {
     }
 
     @Test
+    void contratosDeErroComecamComCodigoQueFalha() {
+        for (Contract c : Curriculum.all()) {
+            if (!Curriculum.startsBroken(c)) continue;
+            // a solução de referência é o código inicial com uma correção pequena
+            assertThat(solution(c.id()).get(1)).as(c.id()).isNotEqualTo(c.starter());
+            String failure;
+            try {
+                failure = firstFailure(c.id(), "", List.of(c.starter()));
+            } catch (CompileException e) {
+                failure = "não compila: " + e.getMessage();
+            }
+            assertThat(failure).as(c.id()).isNotNull();
+        }
+        assertThatThrownBy(() -> play("c32", "", List.of(starter("c32")))).isInstanceOf(CompileException.class);
+        assertThat(firstFailure("c33", "", List.of(starter("c33")))).startsWith("caso 1").contains("pick()");
+        // o código sugerido funciona quando todos os pedidos chegam logo e falha com chegada tardia
+        assertThat(firstFailure("c36", "", List.of(starter("c36")))).startsWith("caso 2");
+    }
+
+    @Test
     void exemplosRodamComOVocabularioDaAula() {
         for (Contract c : Curriculum.all()) {
             RunResult result = play(c.id(), c.example(), List.of(""));
@@ -721,7 +750,7 @@ public class CurriculumTest {
 
     @Test
     void umRoboSoNaoDaContaDoContratoDeDupla() {
-        RunResult result = play("c32", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip").replace("meu_pedido(\"caixa\", \"chip\")", "order(0)")));
+        RunResult result = play("c37", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip").replace("meu_pedido(\"caixa\", \"chip\")", "order(0)")));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -747,8 +776,8 @@ public class CurriculumTest {
             Scenario s = c.scenario();
             if (s.orders().isEmpty()) assertThat(c.expectedOutput()).isNotEmpty();
             int robots = switch (c.id()) {
-                case "c32", "c33" -> 2;
-                case "c36" -> 3;
+                case "c37", "c38" -> 2;
+                case "c41" -> 3;
                 default -> 1;
             };
             assertThat(s.floor().robotStarts()).as(c.id()).hasSize(robots);

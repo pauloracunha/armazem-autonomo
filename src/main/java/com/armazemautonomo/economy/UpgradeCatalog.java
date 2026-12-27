@@ -24,8 +24,8 @@ public final class UpgradeCatalog {
 
     static {
         // frota
-        add("robo-2", Category.FROTA, "Segundo robô", "Mais um robô nos turnos livres, com a sua própria aba de código.", 150, "c32");
-        add("robo-3", Category.FROTA, "Terceiro robô", "Frota de três. Cuidado com engarrafamentos nos corredores.", 1000, "robo-2", "galpao-2", "c33");
+        add("robo-2", Category.FROTA, "Segundo robô", "Mais um robô nos turnos livres, com a sua própria aba de código.", 150, "c37");
+        add("robo-3", Category.FROTA, "Terceiro robô", "Frota de três. Cuidado com engarrafamentos nos corredores.", 1000, "robo-2", "galpao-2", "c38");
         add("robo-4", Category.FROTA, "Quarto robô", "Frota de quatro.", 3200, "robo-3", "galpao-3");
         add("garra-2", Category.FROTA, "Caçamba dupla", "Cada robô carrega 2 itens: atenda dois pedidos numa viagem só. drop() entrega tudo que tiver pedido. Libera cargo_count() e cargo(i).", 900, "c26", "galpao-2");
         add("garra-3", Category.FROTA, "Caçamba tripla", "Três itens por viagem. Rende mais nos galpões grandes, onde a ida até a doca é longa.", 2600, "garra-2", "galpao-3");

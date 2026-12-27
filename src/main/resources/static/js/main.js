@@ -1200,6 +1200,7 @@ function contractBriefing() {
     ${ch ? `<p class="brief-text"><strong>Antes de começar</strong> · ${escapeHtml(c.lesson[0])}</p>` : ""}
     <p class="goal">🎯 ${escapeHtml(c.goal)}</p>
     ${c.cases > 1 ? `<p class="brief-text">🗺️ <strong>${c.cases} mapas</strong> · o mesmo código roda em todos e só passa se resolver cada um, sem batidas.</p>` : ""}
+    ${c.broken ? `<p class="brief-text">🔧 <strong>Código com defeito</strong> · este contrato começa com um código que não funciona. Carregue-o, rode e indique onde o resultado real se afasta do esperado antes de editar.</p>` : ""}
     <div class="new-words"><span class="hud-label">NOVIDADE</span>${novelty(c.unlocks)}</div>
     ${c.lesson.slice(1).map((t) => `<p class="brief-text">${escapeHtml(t)}</p>`).join("")}
     ${sample(c.example)}
@@ -1207,8 +1208,10 @@ function contractBriefing() {
     ${lessonHelp(c)}
     <div class="modal-actions">
       <button class="pbtn" data-action="manual">? Manual</button>
-      ${canStarter ? `<button class="pbtn" data-action="starter" title="Substitui o código (Ctrl+Z desfaz)">Usar código inicial</button>` : ""}
-      <button class="pbtn primary" data-action="go">Começar ▶</button>
+      ${canStarter && !c.broken ? `<button class="pbtn" data-action="starter" title="Substitui o código (Ctrl+Z desfaz)">Usar código inicial</button>` : ""}
+      ${canStarter && c.broken ? `<button class="pbtn" data-action="go">Manter meu código</button>
+        <button class="pbtn primary" data-action="broken" title="Substitui o código (Ctrl+Z desfaz)">Carregar código com defeito ▶</button>`
+        : `<button class="pbtn primary" data-action="go">Começar ▶</button>`}
     </div>`, {
     go: () => {
       sfx.start();
@@ -1218,6 +1221,13 @@ function contractBriefing() {
       selectTab(0);
       r0.textarea.select();
       r0.insert(c.starter);
+    },
+    broken: () => {
+      selectTab(0);
+      r0.textarea.select();
+      r0.insert(c.starter);
+      sfx.start();
+      r0.textarea.focus();
     },
     manual: () => $("manual").showModal(),
   }, "briefing");

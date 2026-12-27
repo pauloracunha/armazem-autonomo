@@ -23,7 +23,7 @@ public final class Curriculum {
     /** Contrato a partir do qual os turnos livres (economia) ficam disponíveis. */
     public static final String FREE_SHIFTS = "c20";
     /** Contrato que apresenta a aba Comum (código compartilhado entre robôs). */
-    public static final String COMMON_TAB = "c32";
+    public static final String COMMON_TAB = "c37";
 
     /** Capítulos da trilha guiada: o último contrato de cada um é o chefão, que dá a medalha. */
     public record Chapter(int number, String title, String badge, String first, String last) { }
@@ -40,7 +40,11 @@ public final class Curriculum {
             new Chapter(2, "Guardar informações", "Conferente", "c06", "c11"),
             new Chapter(3, "Tomar decisões", "Despachante", "c12", "c18"),
             new Chapter(4, "Automatizar tarefas", "Automação", "c19", "c25"),
-            new Chapter(5, "Organizar código", "Organizador", "c26", "c31"));
+            new Chapter(5, "Organizar código", "Organizador", "c26", "c31"),
+            new Chapter(6, "Encontrar erros", "Detetive", "c32", "c36"));
+
+    /** Contratos que começam com um código com defeito: o código inicial é o que o jogador conserta. */
+    private static final Set<String> BROKEN = Set.of("c32", "c33", "c34", "c35", "c36");
 
     private static final Map<String, Contract> CONTRACTS = new LinkedHashMap<>();
     /** Palavra ou função → contrato que a ensina. */
@@ -589,7 +593,165 @@ public final class Curriculum {
                         List.of(new Arrival("bateria", 0), new Arrival("caixa", 12), new Arrival("chip", 24), new Arrival("tela", 36)),
                         null, null)));
 
-        add("c32", "Dois robôs",
+        // Capítulo 6 · Encontrar erros. Cada contrato começa com um código com defeito para consertar.
+        add("c32", "A linha que falta",
+                "O código inicial não compila. Leia a mensagem do editor, encontre o bloco sem end e entregue a caixa.",
+                List.of("Antes de mexer: quais blocos o código abre? Onde cada um deveria fechar?",
+                        "Todo while, if e fn abre um bloco, e cada bloco precisa do seu end. Sem ele, o robô não sabe onde a repetição acaba.",
+                        "A mensagem de erro aponta onde o robô percebeu o problema, que pode ser depois do lugar do defeito. Siga a indentação para achar o bloco aberto."),
+                """
+                        while x() < 3 do
+                          move(east)
+                        end""",
+                List.of(),
+                "O primeiro while deveria terminar logo depois de passos = passos + 1.",
+                """
+                        let passos = 0
+                        while passos < 3 do
+                          move(east)
+                          passos = passos + 1
+                        pick()
+                        while x() > dock_x() do
+                          move(west)
+                        end
+                        drop()
+                        """,
+                10,
+                List.of("########", "#DR..a.#", "########"), List.of(new Arrival("caixa", 0)), 20, Scenario.Rules.NORMAL);
+
+        add("c33", "Uma casa a mais",
+                "O robô passa da estante. Descubra por que e conserte, nos dois mapas.",
+                List.of("Rode o código e conte os passos no replay. Quantos deveriam ser?",
+                        "Rastrear é acompanhar os valores linha a linha. Um print(passos) dentro do while mostra o contador a cada volta. Compare com a posição do robô.",
+                        "<= quer dizer menor ou igual. passos <= 3 ainda é true com 3, então o robô anda mais uma vez. Erros de uma casa a mais são muito comuns."),
+                """
+                        let i = 0
+                        while i <= 2 do
+                          print(i)
+                          i = i + 1
+                        end""",
+                List.of(),
+                "Troque uma comparação. A distância até a estante é shelf_x(\"caixa\") - x().",
+                """
+                        let alvo = shelf_x("caixa") - x()
+                        let passos = 0
+                        while passos <= alvo do
+                          move(east)
+                          passos = passos + 1
+                        end
+                        pick()
+                        while x() > dock_x() do
+                          move(west)
+                        end
+                        drop()
+                        """,
+                10,
+                List.of("#########", "#DR..a..#", "#########"), List.of(new Arrival("caixa", 0)), 30, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("###########", "#DR....a..#", "###########"),
+                        List.of(new Arrival("caixa", 0)), null, null)));
+
+        add("c34", "Preso na repetição",
+                "O robô não para de andar. Use o depurador para descobrir por que o contador não muda e conserte.",
+                List.of("Se o contador nunca chegar a 3, quando o while termina?",
+                        "Clique no número da linha do move para criar um ponto de parada. O replay pausa ali, e o Inspetor mostra o valor de cada variável naquele momento.",
+                        "Compare passos e proximo a cada parada. Qual variável o while testa? Qual delas a linha de baixo muda?"),
+                """
+                        let a = 0
+                        let b = 0
+                        b = a + 1
+                        print(a)
+                        print(b)""",
+                List.of(),
+                "O incremento precisa mudar a mesma variável que o while testa.",
+                """
+                        let passos = 0
+                        let proximo = 0
+                        while passos < 3 do
+                          move(east)
+                          proximo = passos + 1
+                        end
+                        pick()
+                        while x() > dock_x() do
+                          move(west)
+                        end
+                        drop()
+                        """,
+                10,
+                List.of("########", "#DR..a.#", "########"), List.of(new Arrival("caixa", 0)), 30, Scenario.Rules.NORMAL);
+
+        add("c35", "Pedido esquecido",
+                "Entregue caixa, chip e caixa, nessa ordem. O código inicial insiste no primeiro pedido. Descubra onde.",
+                List.of("O que o robô deveria buscar na segunda viagem? E o que ele busca?",
+                        "No Inspetor, marque o olho ao lado de item. O replay pausa toda vez que item muda de valor.",
+                        "Se o replay nunca pausa, item nunca muda. Uma variável guarda o valor do momento em que foi lida: para ver o pedido novo, é preciso ler order(0) de novo."),
+                """
+                        let item = order(0)
+                        print(item)
+                        item = "chip"
+                        print(item)""",
+                List.of(),
+                "Leia o pedido dentro do while, no começo de cada viagem.",
+                """
+                        let item = order(0)
+                        let entregas = 0
+                        while entregas < 3 do
+                          while x() < shelf_x(item) do
+                            move(east)
+                          end
+                          pick()
+                          while x() > dock_x() do
+                            move(west)
+                          end
+                          drop()
+                          entregas = entregas + 1
+                        end
+                        """,
+                10,
+                List.of("#########", "#DR.a.b.#", "#########"),
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0)), 50, Scenario.Rules.NORMAL);
+
+        var revisaoA = List.of("##########",
+                "#.a.b.c.d#",
+                "#........#",
+                "#........#",
+                "#R.......#",
+                "#D.......#",
+                "##########");
+        add("c36", "Revisão de turno",
+                "Um colega sugeriu este código e jura que funciona. Teste nos dois mapas, ache o caso que o contradiz e conserte sem quebrar o que já funcionava.",
+                List.of("O código foi testado num mapa em que todos os pedidos chegam logo. O que acontece se o robô voltar e a fila estiver vazia?",
+                        "Chefão do capítulo: nenhum comando novo. Rode, leia a mensagem, pause no replay e confira as variáveis.",
+                        "Uma sugestão pronta é uma segunda opinião, não uma garantia. Procure o caso em que ela falha antes de confiar nela."),
+                """
+                        if order_count() == 0 then
+                          print("fila vazia")
+                        end""",
+                List.of(),
+                "Antes de ler order(0), espere enquanto a fila estiver vazia.",
+                """
+                        fn ir(tx, ty)
+                          while y() > ty do move(north) end
+                          while x() < tx do move(east) end
+                          while x() > tx do move(west) end
+                          while y() < ty do move(south) end
+                        end
+                        let feitas = 0
+                        while feitas < 3 do
+                          let item = order(0)
+                          ir(shelf_x(item), shelf_y(item))
+                          pick()
+                          ir(dock_x(), dock_y())
+                          drop()
+                          feitas = feitas + 1
+                        end
+                        """,
+                20,
+                revisaoA, List.of(new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("caixa", 0)),
+                150, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(revisaoA,
+                        List.of(new Arrival("bateria", 0), new Arrival("chip", 40), new Arrival("caixa", 80)), null, null)));
+
+        add("c37", "Dois robôs",
                 "Um segundo robô entrou na equipe. Sozinho não dá tempo: dividam o trabalho.",
                 List.of("Compare as primeiras mensagens dos dois robôs. Por que o mesmo código imprime textos diferentes?",
                         "Cada robô tem a sua aba (R0, R1) com o código só dele. A aba Comum roda primeiro em todos: coloque lá as funções que os dois usam, como ir().",
@@ -617,7 +779,7 @@ public final class Curriculum {
                         new Arrival("caixa", 55), new Arrival("bateria", 55), new Arrival("chip", 70), new Arrival("tela", 70)),
                 150, Scenario.Rules.NORMAL);
 
-        add("c33", "Trânsito",
+        add("c38", "Trânsito",
                 "Os dois robôs buscam caixas na mesma estante e cruzam o mesmo corredor. Entreguem as 8 sem travar.",
                 List.of("Teste a regra de prioridade. Quando os robôs se encontram, qual espera e qual desvia?",
                         "Quando outro robô está na casa da frente, move() não anda e devolve false. Se os dois insistirem, "
@@ -649,7 +811,7 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 130, Scenario.Rules.NORMAL);
 
-        add("c34", "Listas",
+        add("c39", "Listas",
                 "Cada estante tem uma caixa só. Guarde onde ficam as quatro e esvazie uma por uma.",
                 List.of("Preveja os quatro números impressos. O que acontece se o contador começar em 1?",
                         "Uma lista guarda vários valores em ordem: let estantes = [2, 4, 6, 8]. estantes[0] é o primeiro "
@@ -677,7 +839,7 @@ public final class Curriculum {
                 List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 100, new Scenario.Rules(null, false, false, 1, 1000, 1, 50, 50));
 
-        add("c35", "Para cada",
+        add("c40", "Para cada",
                 "O robô ganhou uma caçamba para 3 itens. Busque até 3 pedidos por viagem, ou não vai dar tempo.",
                 List.of("Compare duas viagens. Quantos pedidos restam depois de cada entrega?",
                         "for item in lista do ... end roda o bloco uma vez para cada item da lista, sem contador. "
@@ -703,7 +865,7 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
                 110, new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50));
 
-        add("c36", "Dividir a frota",
+        add("c41", "Dividir a frota",
                 "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
                 List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
                         "push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
@@ -743,7 +905,7 @@ public final class Curriculum {
                         new Arrival("caixa", 44), new Arrival("chip", 50), new Arrival("bateria", 56)),
                 110, Scenario.Rules.NORMAL);
 
-        add("c37", "Caminho mais curto",
+        add("c42", "Caminho mais curto",
                 "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
                 List.of("Desenhe as casas vizinhas da doca. Compare com a fila impressa. Por que uma parede fica de fora?",
                         "A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
@@ -810,6 +972,10 @@ public final class Curriculum {
             }
         }
         return Optional.empty();
+    }
+
+    public static boolean startsBroken(Contract c) {
+        return BROKEN.contains(c.id());
     }
 
     public static List<Chapter> chapters() {
