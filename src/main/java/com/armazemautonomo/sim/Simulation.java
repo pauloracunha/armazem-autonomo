@@ -262,6 +262,10 @@ public final class Simulation {
                     }
                 }
                 if (robots.stream().allMatch(r -> r.pending == null)) {
+                    if (scenario.runToEnd()) {
+                        frames.add(snapshot());
+                        return finish(Status.FINISHED, "Programa encerrado. Confira as linhas do console.", null);
+                    }
                     tick--;
                     return finish(Status.FINISHED, ("Os robôs encerraram o programa no tick %d. Dica: use um loop "
                             + "que continua com wait() enquanto não há pedidos.").formatted(Math.max(tick, 0)), null);
@@ -281,7 +285,7 @@ public final class Simulation {
                     tickEvents.add(new Event(-1, EventType.BONUS, String.valueOf(scenario.maxTicks() - tick), bonus));
                 }
                 frames.add(snapshot());
-                if (allDelivered) {
+                if (allDelivered && !scenario.runToEnd()) {
                     return finish(Status.FINISHED, "Todos os pedidos do turno entregues no tick %d!".formatted(tick), null);
                 }
             }

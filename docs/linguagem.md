@@ -161,12 +161,20 @@ ela muda. Os turnos automáticos (enquanto o jogador está fora) não gravam ess
 ## Liberação gradual
 
 Nada disso está disponível de uma vez. Cada palavra e função é ensinada por um contrato da trilha
-(1: `move`, `east` · 2: `pick` · 3: `drop` · 4: `west` · 5: `north`, `south` · 6: `while`, `do`,
-`end`, `true` · 7: `if`, `then`, `else`, `order` · 8: `order_count`, `wait` · 9: `let`, `elif`,
-`print` · 10: `x`, `y`, `shelf_x/y`, `dock_x/y` · 11: `fn`, `return` · 12: `can_move`, `not`,
-`and`, `or`, `holding`, `break`, `false`, `nil`, `tick` · 13: `robot_id`, `robot_count` ·
-14: nenhum comando novo, só a técnica de prioridade e desvio entre robôs · 15: `[]` (listas), `len` ·
-16: `for`, `in`, `orders` · 17: `push`, `pop` · 18: `remove`, `wall`, `width`, `height`, com a busca em largura).
+na ordem abaixo.
+
+| Contrato | Novidade |
+|---|---|
+| 1–5 | 1 · `move`, `east` · 2 · `pick` · 3 · `drop` · 4 · `west` · 5 · duas viagens |
+| 6–11 | 6 · `let` · 7 · `north`, `south` · 8 · `print` · 9–11 · saldo, lotes e fechamento |
+| 12–16 | 12 · `if`, `then`, `end` · 13 · `while`, `do`, `true` · 14 · `else`, `order` · 15 · `order_count`, `wait` · 16 · `elif` |
+| 17–19 | 17 · `x`, `y`, `shelf_x/y`, `dock_x/y` · 18 · `fn`, `return` · 19 · `can_move`, `not`, `and`, `or`, `holding`, `break`, `false`, `nil`, `tick` |
+| 20–21 | 20 · `robot_id`, `robot_count` · 21 · prioridade e desvio |
+| 22–25 | 22 · `[]`, `len` · 23 · `for`, `in`, `orders` · 24 · `push`, `pop` · 25 · `remove`, `wall`, `width`, `height` |
+
+Nos contratos 8 a 11, o programa continua após a última entrega para permitir imprimir o resultado.
+O console deve conter somente as linhas pedidas. No 9 e no 11, a ordem dos prints em relação às ações também conta.
+
 O manual do jogo mostra só o que já foi ensinado.
 
 ## Regras da simulação

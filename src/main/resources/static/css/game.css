@@ -299,7 +299,9 @@ textarea::selection { background: rgba(245, 197, 24, .28); color: transparent; }
 .com { color: #565d69; font-style: italic; }
 .op { color: #9aa0aa; }
 
-.run { width: calc(100% - 6px); display: flex; justify-content: center; align-items: center; gap: 12px; }
+.run-actions { display: flex; align-items: stretch; gap: 10px; padding-right: 6px; }
+.run-actions:has(#btn-practice:not([hidden])) kbd { display: none; }
+.run { flex: 1; display: flex; justify-content: center; align-items: center; gap: 12px; }
 .run kbd { font-family: var(--mono); font-size: 10px; background: rgba(0,0,0,.18); box-shadow: none; color: #3a2f05; }
 .run.busy {
   background: repeating-linear-gradient(-45deg, var(--yellow) 0 10px, #e0b20f 10px 20px);
@@ -506,6 +508,7 @@ body.loading::before {
 @keyframes pop-in { from { transform: scale(.4); opacity: 0; } }
 .modal-body .sample { margin: 4px 0 12px; }
 .hint-box { background: #0f1115; padding: 8px 12px; box-shadow: inset 0 0 0 2px #2a2f38; margin-bottom: 8px; }
+.hint-box details { margin-top: 10px; padding-left: 8px; }
 .hint-box summary { cursor: pointer; color: var(--yellow); }
 .hint-box p { margin: 8px 0 0; }
 .next-contract { display: grid; gap: 4px; background: #0f1115; padding: 10px 12px; box-shadow: inset 0 0 0 2px var(--line); margin: 8px 0; }

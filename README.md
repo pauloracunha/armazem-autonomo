@@ -3,12 +3,16 @@
 Jogo de programação: você escreve o script que controla robôs de um centro de distribuição. Os robôs
 buscam itens nas prateleiras e entregam os pedidos na doca.
 
-O jogo ensina a programar **devagar**: uma trilha de 18 **contratos guiados** apresenta um comando
+O jogo ensina a programar **devagar**: uma trilha de 25 **contratos guiados** apresenta um comando
 por vez. No primeiro só existem `move` e `east`. `while`, `if`, variáveis, funções, o segundo
 robô, listas, `for` e a busca em largura aparecem cada um no contrato que precisa deles, com explicação, exemplo e dica. Usar algo
 ainda não ensinado dá um erro amigável dizendo em qual contrato ele aparece.
 
-A partir do contrato 6 abrem os **turnos livres**: cada entrega paga (valor cheio no prazo, metade
+Os dois primeiros capítulos da [ementa de 60 contratos](docs/ementa-60-contratos.md) ocupam as posições 1 a 11.
+Após o 5º, **Treinar** executa o código no contrato atual sem avançar nem pagar a recompensa.
+O treino salva o código no editor. Os contratos seguintes preservam seus identificadores anteriores.
+
+Após o contrato 13 (Repetição) abrem os **turnos livres**: cada entrega paga (valor cheio no prazo, metade
 atrasada), e o lucro compra melhorias numa árvore: mais robôs, galpão maior (com corredores de
 estantes repetindo os produtos), estoque e reposição, caçambas de 2-3 itens, novas linhas de produto
 e módulos que liberam funções extras (mapa de estoque, central de despacho, GPS, radar).
@@ -35,7 +39,7 @@ superar o próprio recorde do dia paga a diferença. E **medalhas** premiam téc
 
 Nos turnos livres as estantes têm **estoque limitado** que se repõe aos poucos: com a frota
 crescendo, uma estante só não dá conta, e o galpão maior passa a valer pelas estantes extras. As melhorias também exigem contratos concluídos
-(o 3º robô, por exemplo, só depois do contrato 14, "Trânsito", que ensina a evitar travamentos).
+(o 3º robô, por exemplo, só depois do contrato 21, "Trânsito", que ensina a evitar travamentos).
 
 Cada turno livre é diferente (quantidade de pedidos, rajadas, pedidos ⚡ urgentes) e premia código
 melhor, não só código que funciona:

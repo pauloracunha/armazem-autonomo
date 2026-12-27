@@ -7,7 +7,11 @@ import java.util.Set;
 /**
  * Um turno a simular: planta, pedidos (com chegada, prazo e valor) e duração.
  */
-public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rules) {
+public record Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rules, boolean runToEnd) {
+
+    public Scenario(Floor floor, List<Order> orders, int maxTicks, Rules rules) {
+        this(floor, orders, maxTicks, rules, false);
+    }
 
     /**
      * Regras do cenário: facilidades dos primeiros contratos e mecânicas do turno livre.

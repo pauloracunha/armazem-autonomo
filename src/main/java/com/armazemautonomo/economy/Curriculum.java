@@ -21,9 +21,9 @@ import java.util.function.Function;
 public final class Curriculum {
 
     /** Contrato a partir do qual os turnos livres (economia) ficam disponíveis. */
-    public static final String FREE_SHIFTS = "c06";
+    public static final String FREE_SHIFTS = "c13";
     /** Contrato que apresenta a aba Comum (código compartilhado entre robôs). */
-    public static final String COMMON_TAB = "c13";
+    public static final String COMMON_TAB = "c20";
 
     private static final Map<String, Contract> CONTRACTS = new LinkedHashMap<>();
     /** Palavra ou função → contrato que a ensina. */
@@ -32,8 +32,9 @@ public final class Curriculum {
     static {
         add("c01", "Primeiro passo",
                 "Leve a caixa até a doca listrada.",
-                List.of("O robô obedece a comandos, um por linha, de cima para baixo. Cada move anda uma casa e gasta um tick.",
-                        "Hoje ele já está segurando a caixa e entrega sozinho quando pisa na doca. Só falta andar até lá: ela fica 4 casas a leste."),
+                List.of("Depois dos dois passos do exemplo, quantas casas ainda faltam?",
+                        "Antes de programar, descreva o caminho em voz alta. Essa sequência de passos é um algoritmo. O robô lê uma linha de cada vez, de cima para baixo.",
+                        "Hoje ele já está segurando a caixa e entrega sozinho quando pisa na doca. A doca fica quatro casas à direita. Cada move(east) anda uma casa nessa direção e gasta uma unidade de tempo, chamada tick."),
                 """
                         move(east)
                         move(east)""",
@@ -52,9 +53,11 @@ public final class Curriculum {
 
         add("c02", "Pegar na estante",
                 "Pegue a caixa na estante e leve até a doca.",
-                List.of("Agora o robô começa de mãos vazias. Para pegar um item, pare em cima da estante e chame pick().",
+                List.of("Divida o caminho em duas partes. Em qual casa o robô deve parar para pegar a caixa?",
+                        "Agora o robô começa de mãos vazias. Para pegar um item, pare em cima da estante e chame pick().",
                         "A entrega ainda é automática ao chegar na doca."),
                 """
+                        move(east)
                         move(east)
                         pick()""",
                 List.of("pick"),
@@ -72,12 +75,15 @@ public final class Curriculum {
 
         add("c03", "Entregar",
                 "Busque a caixa e entregue com drop().",
-                List.of("Acabou a entrega automática: na doca, chame drop() para entregar o item ao cliente.",
+                List.of("Se o robô chegar à doca sem chamar drop(), o que ficará na mão dele?",
+                        "Acabou a entrega automática: na doca, chame drop() para entregar o item ao cliente.",
                         "drop() só funciona em cima da doca e com um item na mão."),
                 """
-                        pick()
                         move(east)
-                        drop()""",
+                        move(east)
+                        move(east)
+                        pick()
+                        // Complete o caminho até a doca antes de chamar drop().""",
                 List.of("drop"),
                 "A sequência é sempre: andar até a estante, pick(), andar até a doca, drop().",
                 """
@@ -89,33 +95,102 @@ public final class Curriculum {
                         "##########"),
                 List.of(new Arrival("caixa", 0)), 40, Scenario.Rules.NORMAL);
 
-        add("c04", "Ida e volta",
-                "A doca fica atrás do robô. Busque a caixa e volte.",
-                List.of("Nova direção: west anda para oeste (para a esquerda na régua x).",
-                        "Agora o robô precisa ir num sentido para pegar e voltar no outro para entregar."),
-                """
-                        move(east)
-                        pick()
-                        move(west)""",
-                List.of("west"),
-                "Conte as casas de volta: da estante até a doca são mais casas do que na ida.",
-                "",
-                5,
-                List.of("#########",
-                        "#D..R..a#",
-                        "#########"),
+        add("c04", "Caminho de volta",
+                "Busque a caixa à direita e entregue na doca à esquerda.",
+                List.of("Quantos passos separam a estante da doca?",
+                        "east leva o robô para a direita. west faz o caminho contrário, uma casa para a esquerda.",
+                        "A volta começa na estante. Passe pelo lugar onde o robô começou e continue até a doca."),
+                "move(east)\nmove(west)", List.of("west"),
+                "São três passos até a estante e mais seis na volta. Lembre de pegar e entregar.",
+                "// Vá à direita, pegue a caixa e volte para a esquerda.\n", 5,
+                List.of("#########", "#D..R..a#", "#########"),
                 List.of(new Arrival("caixa", 0)), 40, Scenario.Rules.NORMAL);
 
-        add("c05", "Norte e sul",
+        var dupla = List.of(new Arrival("caixa", 0), new Arrival("caixa", 0));
+        add("c05", "Doca escondida",
+                "Faça duas entregas. A estante fica à direita e a doca à esquerda.",
+                List.of("De onde começa a segunda viagem?",
+                        "Planeje no papel as duas idas. A primeira começa no meio do corredor. A segunda começa na doca.",
+                        "Desafio extra: faça as duas entregas sem passos a mais."),
+                "// Primeira viagem\n// Segunda viagem", List.of(),
+                "Na primeira ida, conte duas casas. Depois de entregar, conte quatro até a estante.",
+                "// Primeira viagem\n\n// Segunda viagem\n", 10,
+                List.of("#######", "#D.R.a#", "#######"), dupla, 40, Scenario.Rules.NORMAL);
+
+        add("c06", "Direção com nome",
+                "Dê o nome ida à direção da estante e leve a caixa até a doca.",
+                List.of("Se ida guardar west, para onde vai move(ida)?",
+                        "Uma variável é um nome que guarda um valor. let cria a variável e o sinal = guarda o valor à direita.",
+                        "Em let ida = east, ida guarda a direção leste. Cada move(ida) equivale a move(east)."),
+                "let ida = east\nmove(ida)", List.of("let"),
+                "Use ida duas vezes antes de pegar a caixa e mais duas até a doca.",
+                "let ida = east\nmove(ida)\n", 5,
+                List.of("#######", "#R.a.D#", "#######"), List.of(new Arrival("caixa", 0)), 24, Scenario.Rules.NORMAL);
+
+        add("c07", "Mudança de rumo",
+                "Busque a caixa acima da partida. Depois desça até a doca.",
+                List.of("Qual valor rumo guarda antes de cada movimento do exemplo?",
+                        "north sobe uma casa e south desce uma casa. A régua y cresce de cima para baixo.",
+                        "Para trocar o valor guardado, escreva rumo = south. Use let só na criação da variável."),
+                "let rumo = north\nmove(rumo)\nrumo = south\nmove(rumo)", List.of("north", "south"),
+                "Suba duas casas e pegue. Troque a direção e desça quatro casas.",
+                "let rumo = north\nmove(rumo)\n", 5,
+                List.of("#####", "#.a.#", "#...#", "#.R.#", "#...#", "#.D.#", "#####"),
+                List.of(new Arrival("caixa", 0)), 24, Scenario.Rules.NORMAL);
+
+        var bancada = List.of("#####", "#RaD#", "#####");
+        add("c08", "Etiquetas",
+                "Imprima caixa, 2, 3 e 21 nessa ordem, um por linha. Não precisa mover o robô.",
+                List.of("Qual é a diferença entre 2 + 1 e \"2\" + \"1\"?",
+                        "print mostra um valor no console. Escreva o texto entre aspas retas. Um número usado em contas fica sem aspas.",
+                        "Com números, + soma. Com dois textos, + junta as partes. Confira os dois resultados no console."),
+                "print(\"caixa\")\nprint(2)\nprint(4 + 1)\nprint(\"4\" + \"1\")", List.of("print"),
+                "Nas duas últimas linhas do exemplo, troque o 4 por 2.",
+                "print(\"caixa\")\nprint(2)\n", 5, bancada, List.of(), 20, Scenario.Rules.NORMAL);
+
+        add("c09", "Saldo da carga",
+                "Mostre no console a carga inicial, a carga após pegar e a carga após entregar. Esperamos 0, 1 e 0.",
+                List.of("Em que momento a carga volta a zero?",
+                        "Em carga = carga + 1, o robô primeiro soma 1 ao valor antigo e depois guarda o resultado no mesmo nome.",
+                        "A variável não muda sozinha. Some 1 após pick() e subtraia 1 após drop() com carga = carga - 1."),
+                "let carga = 0\nprint(carga)\nmove(east)\npick()\ncarga = carga + 1\nprint(carga)", List.of(),
+                "Depois da coleta, avance uma casa até a doca. Entregue antes de diminuir a carga e imprimir de novo.",
+                "let carga = 0\nprint(carga)\n", 5, bancada, List.of(new Arrival("caixa", 0)), 24, Scenario.Rules.NORMAL);
+
+        add("c10", "Caixas por lote",
+                "Há 3 lotes de 4 caixas. Imprima o total de caixas e depois quantas viagens de 2 caixas seriam necessárias.",
+                List.of("Se cada viagem levasse uma caixa, o número de viagens aumentaria ou diminuiria?",
+                        "Um lote é um grupo. Use * para multiplicar a quantidade de grupos pelo tamanho de cada grupo.",
+                        "Use / para dividir o total pela capacidade de uma viagem. Aqui a divisão é exata. Faça só as contas no console."),
+                "let total = 2 * 4\nprint(total)\nprint(total / 2)", List.of(),
+                "O exemplo usa dois lotes. Ajuste para três e confira se aparecem 12 e 6.",
+                "let lotes = 3\nlet por_lote = 4\n", 5, bancada, List.of(), 20, Scenario.Rules.NORMAL);
+
+        add("c11", "Fechamento",
+                "Faça duas entregas. Cada uma rende 5 e custa 2. Imprima o saldo acumulado após cada entrega.",
+                List.of("Quanto sobra depois da primeira viagem? E depois da segunda?",
+                        "Comece com saldo zero. Depois de cada drop(), acrescente o ganho e desconte o custo. Guarde o novo saldo para a próxima viagem.",
+                        "Desafio extra: guarde o custo em uma variável para poder mudá-lo em um só lugar."),
+                "// Planeje a rota antes de escrever.\n// Confira o saldo depois de cada entrega.", List.of(),
+                "Na primeira ida ande uma casa para a direita. Volte duas para a doca. Os saldos devem ser 3 e 6.",
+                "let saldo = 0\nlet ganho = 5\nlet custo = 2\n", 10,
+                List.of("#####", "#DRa#", "#####"), dupla, 36, Scenario.Rules.NORMAL);
+
+        add("c12", "Norte e sul",
                 "A estante fica acima e a doca abaixo. Use as quatro direções.",
-                List.of("north sobe e south desce no mapa (régua rosa, y). O y cresce para o sul.",
-                        "Combine as direções: primeiro suba até a linha da estante, depois ande para o lado."),
+                List.of("Se você tirar um passo para leste, o robô ainda vai descer? Confira no replay.",
+                        "north sobe e south desce no mapa (régua rosa, y). O y cresce para o sul.",
+                        "pick() também responde se conseguiu pegar a caixa. Guarde a resposta em pegou. O if faz uma pergunta. Se a resposta for sim, o robô executa as linhas entre then e end. Se for não, pula essas linhas."),
                 """
                         move(north)
+                        move(north)
                         move(east)
-                        pick()
-                        move(south)""",
-                List.of("north", "south"),
+                        move(east)
+                        let pegou = pick()
+                        if pegou then
+                          move(south)
+                        end""",
+                List.of("if", "then", "end"),
                 "Passe o mouse no mapa para ver as coordenadas de cada casa.",
                 "",
                 10,
@@ -128,19 +203,20 @@ public final class Curriculum {
                         "#######"),
                 List.of(new Arrival("caixa", 0)), 50, Scenario.Rules.NORMAL);
 
-        add("c06", "Repetição",
+        add("c13", "Repetição",
                 "Entregue 8 caixas. Copiar e colar 8 vezes não é o caminho!",
-                List.of("while repete um bloco enquanto a condição for verdadeira. Com while true do ... end o bloco repete para sempre.",
-                        "Escreva o trajeto de UMA entrega e coloque dentro do while. Termine cada volta no mesmo lugar onde começou, para a próxima volta funcionar.",
+                List.of("Em que casa começa a segunda entrega? Compare com o início da primeira.",
+                        "O if testa uma vez. O while volta a testar depois de cada volta. Como true significa verdadeiro, while true do repete as linhas até end enquanto o turno durar.",
+                        "No exemplo, < significa menor que. O contador começa em 0 e aumenta um a cada passo. Quando chega a 3, a repetição termina. Agora use outro while por fora para repetir a entrega inteira. Termine cada volta no mesmo lugar onde começou, para a próxima volta funcionar.",
                         "O turno acaba sozinho quando todos os pedidos forem entregues. Depois deste contrato você libera os turnos livres, que dão dinheiro."),
                 """
-                        while true do
+                        let passos = 0
+                        while passos < 3 do
                           move(east)
-                          pick()
-                          move(west)
-                          drop()
-                        end""",
-                List.of("while", "do", "end", "true"),
+                          passos = passos + 1
+                        end
+                        pick()""",
+                List.of("while", "do", "true"),
                 "O robô começa ao lado da doca. Depois do drop(), dê um passo de volta para o lugar de partida.",
                 """
                         while true do
@@ -155,17 +231,18 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 120, Scenario.Rules.NORMAL);
 
-        add("c07", "Dois produtos",
+        add("c14", "Dois produtos",
                 "Os pedidos misturam caixa e chip. Busque o item certo de cada pedido.",
-                List.of("order(0) diz qual item o pedido mais antigo quer, por exemplo \"chip\".",
-                        "if ... then ... else ... end escolhe um caminho: se a condição for verdadeira roda o primeiro bloco, senão o do else. Compare com ==."),
+                List.of("Se o primeiro pedido for caixa, qual bloco será executado?",
+                        "order(0) diz qual item o pedido mais antigo quer, por exemplo \"chip\".",
+                        "if ... then ... else ... end escolhe um caminho: se a condição for verdadeira roda o primeiro bloco, senão o do else. Use == para perguntar se dois valores são iguais. Um único = guarda um valor."),
                 """
                         if order(0) == "chip" then
                           // caminho até o chip
                         else
                           // caminho até a caixa
                         end""",
-                List.of("if", "then", "else", "order"),
+                List.of("else", "order"),
                 "Os textos vão entre aspas: \"caixa\" e \"chip\".",
                 """
                         while true do
@@ -184,9 +261,10 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0)),
                 120, Scenario.Rules.NORMAL);
 
-        add("c08", "Esperar pedidos",
+        add("c15", "Esperar pedidos",
                 "Agora os pedidos chegam aos poucos. Não busque nada antes de o cliente pedir.",
-                List.of("order_count() diz quantos pedidos estão esperando agora. wait() fica parado um tick.",
+                List.of("Teste dois momentos no replay. O que acontece com a fila vazia e quando chega um pedido?",
+                        "order_count() diz quantos pedidos estão esperando agora. wait() fica parado um tick.",
                         "Sem pedido, order(0) não tem item. Se o robô sair buscando algo mesmo assim, pode ficar preso segurando o item errado."),
                 """
                         if order_count() == 0 then
@@ -205,9 +283,10 @@ public final class Curriculum {
                         new Arrival("caixa", 50), new Arrival("chip", 65)),
                 85, Scenario.Rules.NORMAL);
 
-        add("c09", "Três produtos",
+        add("c16", "Três produtos",
                 "Chegou a tela. Guarde o pedido numa variável e escolha entre três caminhos.",
-                List.of("let cria uma variável: let item = order(0) guarda o pedido para usar várias vezes.",
+                List.of("Antes de rodar, anote o primeiro produto esperado. Compare com a primeira linha do console.",
+                        "Agora guarde um texto na variável item. Leia o pedido de novo a cada volta para atualizar esse valor.",
                         "elif adiciona mais uma condição ao if. print(valor) escreve no console, ótimo para descobrir o que o robô está pensando."),
                 """
                         let item = order(0)
@@ -219,7 +298,7 @@ public final class Curriculum {
                         else
                           // tela
                         end""",
-                List.of("let", "elif", "print"),
+                List.of("elif"),
                 "Teste por partes: use print para ver qual item chegou em cada tick.",
                 "",
                 30,
@@ -230,11 +309,13 @@ public final class Curriculum {
                         new Arrival("tela", 40), new Arrival("chip", 55), new Arrival("caixa", 70)),
                 140, Scenario.Rules.NORMAL);
 
-        add("c10", "Onde estou?",
+        add("c17", "Onde estou?",
                 "Quatro produtos num galpão de verdade. Pare de contar casas: pergunte ao robô.",
-                List.of("x() e y() dizem onde o robô está. shelf_x(item) e shelf_y(item) dizem onde fica a estante do item; dock_x() e dock_y(), a doca.",
+                List.of("Pause no primeiro movimento. No Inspetor, confira o valor de item e localize a estante no mapa.",
+                        "x() e y() dizem onde o robô está. shelf_x(item) e shelf_y(item) dizem onde fica a estante do item; dock_x() e dock_y(), a doca.",
                         "Com while e uma comparação (<, >, !=) o robô anda até chegar, seja qual for a distância."),
                 """
+                        let item = order(0)
                         while x() < shelf_x(item) do
                           move(east)
                         end
@@ -256,9 +337,10 @@ public final class Curriculum {
                         new Arrival("chip", 40), new Arrival("bateria", 55), new Arrival("caixa", 70)),
                 200, Scenario.Rules.NORMAL);
 
-        add("c11", "Funções",
+        add("c18", "Funções",
                 "Seu código anda até a estante e depois até a doca com loops quase iguais. Escreva uma vez só.",
-                List.of("fn cria uma função: um bloco com nome e parâmetros que você chama quantas vezes quiser.",
+                List.of("Acompanhe uma chamada de ir no Inspetor. Que valores entram em tx e ty?",
+                        "fn cria uma função: um bloco com nome e parâmetros que você chama quantas vezes quiser.",
                         "return devolve um valor e sai da função. Uma função ir(tx, ty) que anda até qualquer ponto serve para a estante e para a doca."),
                 """
                         fn ir(tx, ty)
@@ -266,6 +348,7 @@ public final class Curriculum {
                           while x() < tx do move(east) end
                           // ...
                         end
+                        let item = order(0)
                         ir(shelf_x(item), shelf_y(item))""",
                 List.of("fn", "return"),
                 "Funções precisam ser declaradas fora do while, no começo do código.",
@@ -282,11 +365,13 @@ public final class Curriculum {
                         new Arrival("caixa", 34), new Arrival("tela", 46), new Arrival("chip", 58), new Arrival("bateria", 70)),
                 220, Scenario.Rules.NORMAL);
 
-        add("c12", "Obstáculos",
+        add("c19", "Obstáculos",
                 "Uma parede separa as estantes. Só há uma passagem: o robô precisa contornar.",
-                List.of("can_move(dir) diz se a casa vizinha está livre. not inverte um valor (true vira false).",
+                List.of("Avance um passo por vez até a parede. Qual comando o robô executa quando não pode subir?",
+                        "can_move(dir) diz se a casa vizinha está livre. not inverte um valor (true vira false).",
                         "and e or juntam condições. holding() diz o que o robô segura (nil se nada). break sai do while na hora. tick() diz o tick atual."),
                 """
+                        let ty = shelf_y("caixa")
                         while y() > ty do
                           if can_move(north) then
                             move(north)
@@ -309,15 +394,18 @@ public final class Curriculum {
                         new Arrival("caixa", 45), new Arrival("tela", 60)),
                 240, Scenario.Rules.NORMAL);
 
-        add("c13", "Dois robôs",
+        add("c20", "Dois robôs",
                 "Um segundo robô entrou na equipe. Sozinho não dá tempo: dividam o trabalho.",
-                List.of("Cada robô tem a sua aba (R0, R1) com o código só dele. A aba Comum roda primeiro em todos: coloque lá as funções que os dois usam, como ir().",
+                List.of("Compare as primeiras mensagens dos dois robôs. Por que o mesmo código imprime textos diferentes?",
+                        "Cada robô tem a sua aba (R0, R1) com o código só dele. A aba Comum roda primeiro em todos: coloque lá as funções que os dois usam, como ir().",
                         "robot_id() diz o número do robô e robot_count() quantos são, útil para código no Comum. Cuidado: um robô não atravessa o outro."),
                 """
-                        // Comum
-                        fn ir(tx, ty) ... end
-                        // R0: atende caixa e chip
-                        // R1: atende tela e bateria""",
+                        // Cole na aba Comum
+                        if robot_id() == 0 then
+                          print("caixa e chip")
+                        else
+                          print("tela e bateria")
+                        end""",
                 List.of("robot_id", "robot_count"),
                 "Divida por produto: cada robô só atende os pedidos dos seus itens. Cada um tem a sua doca.",
                 "",
@@ -334,9 +422,10 @@ public final class Curriculum {
                         new Arrival("caixa", 55), new Arrival("bateria", 55), new Arrival("chip", 70), new Arrival("tela", 70)),
                 150, Scenario.Rules.NORMAL);
 
-        add("c14", "Trânsito",
+        add("c21", "Trânsito",
                 "Os dois robôs buscam caixas na mesma estante e cruzam o mesmo corredor. Entreguem as 8 sem travar.",
-                List.of("Quando outro robô está na casa da frente, move() não anda e devolve false. Se os dois insistirem, "
+                List.of("Teste a regra de prioridade. Quando os robôs se encontram, qual espera e qual desvia?",
+                        "Quando outro robô está na casa da frente, move() não anda e devolve false. Se os dois insistirem, "
                                 + "ficam frente a frente para sempre: é um deadlock (travamento).",
                         "A saída é combinar uma prioridade. O robô 0 tem a preferência e só espera com wait(); "
                                 + "o robô 1 desvia para a linha vizinha e segue por ela, passando ao lado do outro.",
@@ -365,9 +454,10 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 130, Scenario.Rules.NORMAL);
 
-        add("c15", "Listas",
+        add("c22", "Listas",
                 "Cada estante tem uma caixa só. Guarde onde ficam as quatro e esvazie uma por uma.",
-                List.of("Uma lista guarda vários valores em ordem: let estantes = [2, 4, 6, 8]. estantes[0] é o primeiro "
+                List.of("Preveja os quatro números impressos. O que acontece se o contador começar em 1?",
+                        "Uma lista guarda vários valores em ordem: let estantes = [2, 4, 6, 8]. estantes[0] é o primeiro "
                                 + "(2) e estantes[3] o último (8). Também dá para trocar um item: estantes[0] = 3.",
                         "len(lista) diz quantos itens ela tem. Com um contador i e while i < len(estantes), o robô passa "
                                 + "por todos os itens, um de cada vez.",
@@ -392,9 +482,10 @@ public final class Curriculum {
                 List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 100, new Scenario.Rules(null, false, false, 1, 1000, 1, 50, 50));
 
-        add("c16", "Para cada",
+        add("c23", "Para cada",
                 "O robô ganhou uma caçamba para 3 itens. Busque até 3 pedidos por viagem, ou não vai dar tempo.",
-                List.of("for item in lista do ... end roda o bloco uma vez para cada item da lista, sem contador. "
+                List.of("Compare duas viagens. Quantos pedidos restam depois de cada entrega?",
+                        "for item in lista do ... end roda o bloco uma vez para cada item da lista, sem contador. "
                                 + "for i in 0..n do ... end conta de 0 até n - 1.",
                         "orders() devolve a fila de pedidos como uma lista, do mais antigo para o mais novo.",
                         "Com a caçamba, pick() empilha até 3 itens e drop() na doca entrega todos os que têm pedido."),
@@ -417,9 +508,10 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
                 110, new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50));
 
-        add("c17", "Dividir a frota",
+        add("c24", "Dividir a frota",
                 "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
-                List.of("push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
+                List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
+                        "push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
                                 + "Comece com uma lista vazia, [], e encha com push.",
                         "Divida os produtos como quem distribui cartas: o 1º vai para o robô 0, o 2º para o 1, o 3º para o 2 "
                                 + "e o 4º volta para o robô 0. A variável vez diz de quem é a vez; quando passa do último "
@@ -456,9 +548,10 @@ public final class Curriculum {
                         new Arrival("caixa", 44), new Arrival("chip", 50), new Arrival("bateria", 56)),
                 110, Scenario.Rules.NORMAL);
 
-        add("c18", "Caminho mais curto",
+        add("c25", "Caminho mais curto",
                 "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
-                List.of("A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
+                List.of("Desenhe as casas vizinhas da doca. Compare com a fila impressa. Por que uma parede fica de fora?",
+                        "A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
                                 + "vizinhos deles, e assim por diante. Depois o robô anda sempre para o vizinho de distância menor.",
                         "wall(x, y) diz se a casa é parede; width() e height() dão o tamanho do galpão. Guarde uma distância "
                                 + "por casa numa lista só: numere as casas linha por linha, e a casa (x, y) fica na posição "
@@ -466,16 +559,18 @@ public final class Curriculum {
                         "remove(lista, i) tira o item i e devolve: remove(fila, 0) atende o primeiro da fila. Cálculos "
                                 + "grandes cabem num tick: as operações que o robô não usa acumulam, até 100 mil."),
                 """
-                        let fila = [[tx, ty]]
-                        while len(fila) > 0 do
-                          let casa = remove(fila, 0)
-                          for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] do
-                            let nx = casa[0] + d[0]
-                            // ...
+                        let fila = [[dock_x(), dock_y()]]
+                        let casa = remove(fila, 0)
+                        for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] do
+                          let nx = casa[0] + d[0]
+                          let ny = casa[1] + d[1]
+                          if not wall(nx, ny) then
+                            push(fila, [nx, ny])
                           end
-                        end""",
+                        end
+                        print(fila)""",
                 List.of("remove", "wall", "width", "height"),
-                "Faça uma função que devolve a lista de distâncias até (tx, ty) e use-a para escolher cada passo.",
+                "Comece com width() * height() valores iguais a -1 (casa ainda não visitada). Marque o alvo com 0. Enquanto houver casas na fila, retire a primeira. Para cada vizinha livre ainda com -1, registre a distância da casa atual mais 1 antes de colocá-la na fila.",
                 "",
                 150,
                 List.of("#############",
