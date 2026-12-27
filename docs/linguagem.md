@@ -171,13 +171,14 @@ na ordem abaixo.
 | 19–25 | 19 · `while`, `do` · 20 · `while true` · 21 · `order_count`, `wait` · 22 · `x`, `y`, `shelf_x/y` · 23 · `dock_x/y` · 24 · `break`, `tick` · 25 · plantão |
 | 26–31 | 26 · `fn` · 27 · parâmetro · 28 · dois parâmetros · 29 · `return` · 30 · escopo · 31 · central de rotas |
 | 32–36 | código com defeito para consertar: 32 · `end` que falta · 33 · `<=` no lugar de `<` · 34 · incremento errado · 35 · pedido lido uma vez só · 36 · revisão de turno |
-| 37–38 | 37 · `robot_id`, `robot_count` · 38 · prioridade e desvio |
-| 39–42 | 39 · `[]`, `len` · 40 · `for`, `in`, `orders` · 41 · `push`, `pop` · 42 · `remove`, `wall`, `width`, `height` |
+| 37–43 | 37 · `[]` · 38 · troca pelo índice · 39 · `len` · 40 · `for`, `in`, `orders` · 41 · intervalo `0..n` e caçamba · 42 · `push` · 43 · carga exata |
+| 44–47 | 44 · `robot_id`, `robot_count` · 45 · prioridade e desvio · 46 · `pop` · 47 · `remove`, `wall`, `width`, `height` |
 
-Nos contratos 8 a 11, 19, 23, 29 e 30, o programa continua após a última entrega para permitir imprimir o resultado.
-O console deve conter somente as linhas pedidas. No 9 e no 11, a ordem dos prints em relação às ações também conta.
+Nos contratos 8 a 11, 19, 23, 29, 30, 38 e 40, o programa continua após a última entrega para permitir imprimir o resultado.
+No 42 só vale o console: os pedidos servem para preencher `orders()`. No 41 e no 43, o robô precisa terminar
+sem carga sobrando. O console deve conter somente as linhas pedidas. No 9 e no 11, a ordem dos prints em relação às ações também conta.
 
-Os contratos 12 a 18, 21 a 25, 27 a 31, 33 e 36 têm vários mapas. O mesmo código roda em cada um e só passa se resolver todos sem bater,
+Os contratos 12 a 18, 21 a 25, 27 a 31, 33, 36 e 40 a 43 têm vários mapas. O mesmo código roda em cada um e só passa se resolver todos sem bater,
 sem `pick()` recusado e sem entregar o que ninguém pediu. Um mapa sem pedidos termina quando o programa acaba, e o
 programa precisa acabar antes do fim do turno.
 
