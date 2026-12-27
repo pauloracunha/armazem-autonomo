@@ -2,6 +2,7 @@ package com.armazemautonomo.api;
 
 import com.armazemautonomo.economy.Branch;
 import com.armazemautonomo.economy.Contract;
+import com.armazemautonomo.economy.Curriculum;
 import com.armazemautonomo.economy.Medal;
 import com.armazemautonomo.sim.Mutator;
 import com.armazemautonomo.economy.Reputation;
@@ -213,17 +214,28 @@ public final class GameDtos {
 
     /** Item da trilha de contratos. */
     public record ContractSummary(String id, int number, String title, List<String> unlocks, long reward,
-                                  boolean done, boolean current) { }
+                                  boolean done, boolean current, String badge) { }
+
+    /** Capítulo do contrato: número, título, posição e, no chefão, a medalha. */
+    public record ChapterView(int number, String title, int position, int size, String badge) {
+
+        static ChapterView of(Contract c) {
+            return Curriculum.place(c).map(p -> new ChapterView(p.chapter().number(), p.chapter().title(),
+                    p.position(), p.size(), p.boss() ? p.chapter().badge() : null)).orElse(null);
+        }
+    }
 
     /** O contrato atual, com a aula e o cenário. */
     public record ContractView(String id, int number, String title, String goal, List<String> lesson, String example,
                                List<String> unlocks, String hint, String starter, long reward, int maxTicks,
-                               FloorView floor, List<OrderView> orders, List<String> expectedOutput) {
+                               FloorView floor, List<OrderView> orders, List<String> expectedOutput,
+                               ChapterView chapter, int cases) {
 
         static ContractView of(Contract c) {
             Scenario s = c.scenario();
             return new ContractView(c.id(), c.number(), c.title(), c.goal(), c.lesson(), c.example(), c.unlocks(),
-                    c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s), OrderView.of(s), c.expectedOutput());
+                    c.hint(), c.starter(), c.reward(), c.maxTicks(), FloorView.of(s), OrderView.of(s), c.expectedOutput(),
+                    ChapterView.of(c), c.caseCount());
         }
     }
 
@@ -296,5 +308,6 @@ public final class GameDtos {
                                 long earnings, long balance, FloorView floor, List<OrderView> orders,
                                 int maxTicks, RunResult result, GoalView goal, long bonus, long xp,
                                 int levelBefore, int level, String grade, double score, long previousBest,
-                                List<MedalView> medals, Integer rank) { }
+                                List<MedalView> medals, Integer rank, int caseNumber, int caseCount,
+                                String caseFailure, List<String> expectedOutput) { }
 }

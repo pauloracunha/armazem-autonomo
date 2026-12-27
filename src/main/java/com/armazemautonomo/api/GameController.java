@@ -88,7 +88,9 @@ public class GameController {
                 outcome.bonus(), outcome.xp(), outcome.levelBefore(), outcome.level(),
                 outcome.grade() == null ? null : outcome.grade().name(),
                 outcome.grade() == null ? 0 : ShiftGrade.score(outcome.result()), outcome.previousBest(),
-                GameDtos.MedalView.of(outcome.medals()), outcome.rank());
+                GameDtos.MedalView.of(outcome.medals()), outcome.rank(), outcome.caseNumber(), outcome.caseCount(),
+                outcome.caseFailure(), outcome.contract() == null ? java.util.List.<String>of()
+                        : outcome.contract().expectedOutput(outcome.caseNumber() - 1));
     }
 
     /** Paga os turnos automáticos desde a última atividade (o cliente chama ao abrir o jogo). */
@@ -120,7 +122,9 @@ public class GameController {
                 GoalView.of(service.nextGoal(player.getId()), false),
                 current == null ? null : ContractView.of(current),
                 Curriculum.all().stream().map(c -> new ContractSummary(c.id(), c.number(), c.title(), c.unlocks(),
-                        c.reward(), done.contains(c.id()), c == current)).toList(),
+                        c.reward(), done.contains(c.id()), c == current,
+                        Curriculum.place(c).filter(Curriculum.Place::boss).map(p -> p.chapter().badge()).orElse(null)))
+                        .toList(),
                 done.contains(Curriculum.FREE_SHIFTS),
                 done.contains(Curriculum.COMMON_TAB) || (current != null && current.id().equals(Curriculum.COMMON_TAB)),
                 Curriculum.syllabus().stream().map(w -> new SyllabusEntry(w,

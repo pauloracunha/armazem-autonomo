@@ -218,7 +218,17 @@ public class PlayerService {
     public record ShiftOutcome(Mode mode, int number, Contract contract, boolean completed, long payout,
                                Scenario scenario, RunResult result, long balance, ShiftGoal goal,
                                boolean goalAchieved, long bonus, long xp, int levelBefore, int level,
-                               ShiftGrade grade, long previousBest, List<Medal> medals, Integer rank) { }
+                               ShiftGrade grade, long previousBest, List<Medal> medals, Integer rank,
+                               int caseNumber, int caseCount, String caseFailure) {
+
+        public ShiftOutcome(Mode mode, int number, Contract contract, boolean completed, long payout,
+                            Scenario scenario, RunResult result, long balance, ShiftGoal goal,
+                            boolean goalAchieved, long bonus, long xp, int levelBefore, int level,
+                            ShiftGrade grade, long previousBest, List<Medal> medals, Integer rank) {
+            this(mode, number, contract, completed, payout, scenario, result, balance, goal, goalAchieved, bonus, xp,
+                    levelBefore, level, grade, previousBest, medals, rank, 1, 1, null);
+        }
+    }
 
     /** Modo padrão: o contrato atual enquanto a trilha não acabou. */
     public static Mode defaultMode(Player player) {
@@ -271,13 +281,25 @@ public class PlayerService {
         RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
 
         if (mode == Mode.CONTRACT) {
-            boolean completed = contract.completed(result);
+            // O mesmo código roda em cada mapa do contrato; o replay mostra o primeiro que falhou (ou o último).
+            int caseIndex = 0;
+            String failure = contract.failure(result, 0);
+            while (failure == null && caseIndex + 1 < contract.caseCount()) {
+                caseIndex++;
+                scenario = contract.scenario(caseIndex);
+                fleet = FleetProgram.compile(player.getContractCode(), player.getContractScripts(),
+                        scenario.floor().robotStarts().size(), Simulation.natives(stats.modules(), refusal),
+                        Curriculum.vocabulary(player.getContracts()));
+                result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
+                failure = contract.failure(result, caseIndex);
+            }
+            boolean completed = failure == null;
             if (completed && !practice) {
                 player.completeContract(contract.id(), contract.reward());
             }
             return new ShiftOutcome(mode, number, contract, completed, completed && !practice ? contract.reward() : 0,
                     scenario, result, player.getMoney(), null, false, 0, 0, player.reputation(), player.reputation(),
-                    null, 0, List.of(), null);
+                    null, 0, List.of(), null, caseIndex + 1, contract.caseCount(), failure);
         }
         ShiftGoal goal = ShiftGoal.forShift(scenario, player.seed(), number);
         boolean goalAchieved = goal.achieved(result);
