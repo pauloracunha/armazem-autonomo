@@ -23,7 +23,7 @@ public final class Curriculum {
     /** Contrato a partir do qual os turnos livres (economia) ficam disponíveis. */
     public static final String FREE_SHIFTS = "c20";
     /** Contrato que apresenta a aba Comum (código compartilhado entre robôs). */
-    public static final String COMMON_TAB = "c27";
+    public static final String COMMON_TAB = "c32";
 
     /** Capítulos da trilha guiada: o último contrato de cada um é o chefão, que dá a medalha. */
     public record Chapter(int number, String title, String badge, String first, String last) { }
@@ -39,7 +39,8 @@ public final class Curriculum {
             new Chapter(1, "Pensar como programador", "Primeira rota", "c01", "c05"),
             new Chapter(2, "Guardar informações", "Conferente", "c06", "c11"),
             new Chapter(3, "Tomar decisões", "Despachante", "c12", "c18"),
-            new Chapter(4, "Automatizar tarefas", "Automação", "c19", "c25"));
+            new Chapter(4, "Automatizar tarefas", "Automação", "c19", "c25"),
+            new Chapter(5, "Organizar código", "Organizador", "c26", "c31"));
 
     private static final Map<String, Contract> CONTRACTS = new LinkedHashMap<>();
     /** Palavra ou função → contrato que a ensina. */
@@ -452,23 +453,123 @@ public final class Curriculum {
                 List.of(new Contract.Case(plantaoB,
                         List.of(new Arrival("caixa", 0), new Arrival("chip", 15), new Arrival("bateria", 35)), null, null)));
 
-        add("c26", "Funções",
-                "Seu código anda até a estante e depois até a doca com loops quase iguais. Escreva uma vez só.",
-                List.of("Acompanhe uma chamada de ir no Inspetor. Que valores entram em tx e ty?",
-                        "fn cria uma função: um bloco com nome e parâmetros que você chama quantas vezes quiser.",
-                        "return devolve um valor e sai da função. Uma função ir(tx, ty) que anda até qualquer ponto serve para a estante e para a doca."),
+        // Capítulo 5 · Organizar código. Uma função dá nome a uma tarefa; parâmetros são o que ela recebe.
+        add("c26", "Uma viagem",
+                "Entregue duas caixas. Escreva a viagem uma vez só, dentro de uma função entregar(), e chame-a duas vezes.",
+                List.of("Quais linhas se repetem nas duas viagens?",
+                        "fn cria uma função: um bloco de código com nome. As linhas entre fn e end só rodam quando a função é chamada.",
+                        "Para chamar, escreva o nome com parênteses: entregar(). Cada chamada executa o bloco inteiro e depois volta para a linha seguinte."),
                 """
-                        fn ir(tx, ty)
-                          while y() > ty do move(north) end
-                          while x() < tx do move(east) end
-                          // ...
+                        fn ida()
+                          move(east)
+                          move(east)
                         end
-                        let item = order(0)
-                        ir(shelf_x(item), shelf_y(item))""",
-                List.of("fn", "return"),
-                "Funções precisam ser declaradas fora do while, no começo do código.",
+                        ida()
+                        print("cheguei")""",
+                List.of("fn"),
+                "Termine a viagem no lugar onde ela começou: depois do drop(), um passo para a direita.",
+                "fn entregar()\n  // uma viagem completa aqui\nend\n",
+                10,
+                List.of("########", "#DR..a.#", "########"), List.of(new Arrival("caixa", 0), new Arrival("caixa", 0)),
+                30, Scenario.Rules.NORMAL);
+
+        add("c27", "Direção de entrada",
+                "Crie andar(direcao), que anda enquanto houver passagem. Use a mesma função na ida e na volta. O corredor muda de tamanho de um mapa para o outro.",
+                List.of("O que muda entre a ida e a volta? Só a direção?",
+                        "Um parâmetro é um nome entre os parênteses do fn. Ele recebe o valor passado na chamada: andar(east) faz direcao valer east.",
+                        "Dentro da função, use o parâmetro como uma variável: can_move(direcao) e move(direcao)."),
+                """
+                        fn passo_duplo(direcao)
+                          move(direcao)
+                          move(direcao)
+                        end
+                        passo_duplo(east)
+                        passo_duplo(west)""",
+                List.of(),
+                "A estante fica no fim do corredor e a doca no começo. andar(east), pick(), andar(west), drop().",
+                "fn andar(direcao)\n  // ande enquanto can_move(direcao)\nend\n",
+                10,
+                List.of("########", "#DR...a#", "########"), List.of(new Arrival("caixa", 0)),
+                40, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("##############", "#DR.........a#", "##############"),
+                        List.of(new Arrival("caixa", 0)), null, null)));
+
+        add("c28", "Destino",
+                "Escreva ir(tx, ty), que leva o robô até a coluna tx e a linha ty. Use a mesma função para ir à estante e voltar à doca, nos dois mapas.",
+                List.of("Quantos valores a função precisa receber para saber aonde ir?",
+                        "Uma função pode ter vários parâmetros, separados por vírgula. Na chamada, os valores entram na mesma ordem: ir(3, 1) faz tx valer 3 e ty valer 1.",
+                        "Dentro de ir, um while para cada direção. Assim ela serve para qualquer destino."),
+                """
+                        fn mostrar(a, b)
+                          print(a)
+                          print(b)
+                        end
+                        mostrar(x(), y())""",
+                List.of(),
+                "Chame ir(shelf_x(\"caixa\"), shelf_y(\"caixa\")) e depois ir(dock_x(), dock_y()).",
+                "fn ir(tx, ty)\n  // um while para cada direção\nend\n",
+                15,
+                List.of("########", "#..a...#", "#......#", "#R.....#", "#D.....#", "########"),
+                List.of(new Arrival("caixa", 0)), 30, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("########", "#......#", "#.....a#", "#.R....#", "#....D.#", "########"),
+                        List.of(new Arrival("caixa", 0)), null, null)));
+
+        add("c29", "Função que responde",
+                "Crie distancia(a, b), que responde quantas colunas há entre a e b, sempre positiva ou zero. Imprima a distância do robô até a estante e da estante até a doca.",
+                List.of("Qual é a distância entre as colunas 2 e 5? E entre 5 e 2? E entre 2 e 2?",
+                        "return devolve um valor para quem chamou e sai da função na hora. Assim a chamada vira um valor: let d = distancia(2, 5).",
+                        "Se a for maior que b, a resposta é a - b. Senão, é b - a."),
+                """
+                        fn dobro(n)
+                          return n * 2
+                        end
+                        print(dobro(4))""",
+                List.of("return"),
+                "print(distancia(x(), shelf_x(\"caixa\"))) e depois print(distancia(shelf_x(\"caixa\"), dock_x())).",
+                "fn distancia(a, b)\n  // devolva a diferença, sempre positiva ou zero\nend\n",
+                10,
+                List.of("########", "#R..a.D#", "########"), List.of(), 10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("#########", "#D..a..R#", "#########"), List.of(), null, List.of("3", "3")),
+                        new Contract.Case(List.of("#####", "#.a.#", "#.R.#", "#D..#", "#####"), List.of(), null, List.of("0", "1"))));
+
+        var escopo = List.of("###########", "#DR.a.b.c.#", "###########");
+        add("c30", "Dentro e fora",
+                "Faça três entregas com entregar(item). Ao fim de cada viagem, imprima quantos passos ela teve. No fim, imprima o total de entregas.",
+                List.of("O contador de passos deve começar do zero em cada viagem? E o de entregas?",
+                        "let dentro de uma fn cria uma variável local: ela nasce em cada chamada e some quando a função termina.",
+                        "let fora das funções cria uma variável global: todas as partes do código veem a mesma. Dentro da fn, entregas = entregas + 1 atualiza a global."),
+                """
+                        let total = 0
+                        fn contar()
+                          let agora = 1
+                          total = total + agora
+                        end
+                        contar()
+                        contar()
+                        print(total)""",
+                List.of(),
+                "Declare passos dentro de entregar e entregas fora. Repita while entregas < 3 do entregar(order(0)) end.",
+                "let entregas = 0\nfn entregar(item)\n  let passos = 0\n  // ...\nend\n",
+                15,
+                escopo, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0)),
+                70, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(escopo, List.of(new Arrival("tela", 0), new Arrival("caixa", 0), new Arrival("chip", 0)),
+                        null, List.of("13", "6", "10", "3"))));
+
+        add("c31", "Central de rotas",
+                "Atenda quatro produtos em dois galpões, com estantes e doca em lugares diferentes. Organize o código em funções.",
+                List.of("Antes de escrever, liste as tarefas: esperar, escolher o pedido, ir até um ponto, pegar e entregar. Quais viram funções?",
+                        "Chefão do capítulo: nenhum comando novo. Combine fn, parâmetros e return com o que você já sabe.",
+                        "Se a navegação estiver toda em ir(tx, ty), corrigir uma rota é mexer em um lugar só."),
+                """
+                        fn entregar(item)
+                          print("buscar " + item)
+                        end
+                        entregar("caixa")""",
+                List.of(),
+                "Declare as funções no começo do código, fora do while.",
                 "",
-                40,
+                25,
                 List.of("##########",
                         "#.a.b.c.d#",
                         "#........#",
@@ -476,11 +577,19 @@ public final class Curriculum {
                         "#R.......#",
                         "#D.......#",
                         "##########"),
-                List.of(new Arrival("chip", 0), new Arrival("tela", 10), new Arrival("bateria", 22),
-                        new Arrival("caixa", 34), new Arrival("tela", 46), new Arrival("chip", 58), new Arrival("bateria", 70)),
-                220, Scenario.Rules.NORMAL);
+                List.of(new Arrival("chip", 0), new Arrival("tela", 10), new Arrival("bateria", 22), new Arrival("caixa", 34)),
+                200, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("##########",
+                                "#c.a.d.b.#",
+                                "#........#",
+                                "#........#",
+                                "#...R....#",
+                                "#...D....#",
+                                "##########"),
+                        List.of(new Arrival("bateria", 0), new Arrival("caixa", 12), new Arrival("chip", 24), new Arrival("tela", 36)),
+                        null, null)));
 
-        add("c27", "Dois robôs",
+        add("c32", "Dois robôs",
                 "Um segundo robô entrou na equipe. Sozinho não dá tempo: dividam o trabalho.",
                 List.of("Compare as primeiras mensagens dos dois robôs. Por que o mesmo código imprime textos diferentes?",
                         "Cada robô tem a sua aba (R0, R1) com o código só dele. A aba Comum roda primeiro em todos: coloque lá as funções que os dois usam, como ir().",
@@ -508,7 +617,7 @@ public final class Curriculum {
                         new Arrival("caixa", 55), new Arrival("bateria", 55), new Arrival("chip", 70), new Arrival("tela", 70)),
                 150, Scenario.Rules.NORMAL);
 
-        add("c28", "Trânsito",
+        add("c33", "Trânsito",
                 "Os dois robôs buscam caixas na mesma estante e cruzam o mesmo corredor. Entreguem as 8 sem travar.",
                 List.of("Teste a regra de prioridade. Quando os robôs se encontram, qual espera e qual desvia?",
                         "Quando outro robô está na casa da frente, move() não anda e devolve false. Se os dois insistirem, "
@@ -540,7 +649,7 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 130, Scenario.Rules.NORMAL);
 
-        add("c29", "Listas",
+        add("c34", "Listas",
                 "Cada estante tem uma caixa só. Guarde onde ficam as quatro e esvazie uma por uma.",
                 List.of("Preveja os quatro números impressos. O que acontece se o contador começar em 1?",
                         "Uma lista guarda vários valores em ordem: let estantes = [2, 4, 6, 8]. estantes[0] é o primeiro "
@@ -568,7 +677,7 @@ public final class Curriculum {
                 List.of(new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 100, new Scenario.Rules(null, false, false, 1, 1000, 1, 50, 50));
 
-        add("c30", "Para cada",
+        add("c35", "Para cada",
                 "O robô ganhou uma caçamba para 3 itens. Busque até 3 pedidos por viagem, ou não vai dar tempo.",
                 List.of("Compare duas viagens. Quantos pedidos restam depois de cada entrega?",
                         "for item in lista do ... end roda o bloco uma vez para cada item da lista, sem contador. "
@@ -594,7 +703,7 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
                 110, new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50));
 
-        add("c31", "Dividir a frota",
+        add("c36", "Dividir a frota",
                 "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
                 List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
                         "push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
@@ -634,7 +743,7 @@ public final class Curriculum {
                         new Arrival("caixa", 44), new Arrival("chip", 50), new Arrival("bateria", 56)),
                 110, Scenario.Rules.NORMAL);
 
-        add("c32", "Caminho mais curto",
+        add("c37", "Caminho mais curto",
                 "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
                 List.of("Desenhe as casas vizinhas da doca. Compare com a fila impressa. Por que uma parede fica de fora?",
                         "A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
