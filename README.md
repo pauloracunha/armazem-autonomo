@@ -3,13 +3,13 @@
 Jogo de programação: você escreve o script que controla robôs de um centro de distribuição. Os robôs
 buscam itens nas prateleiras e entregam os pedidos na doca.
 
-O jogo ensina a programar **devagar**: uma trilha de 50 **contratos guiados** apresenta um comando
+O jogo ensina a programar **devagar**: uma trilha de 56 **contratos guiados** apresenta um comando
 por vez. No primeiro só existem `move` e `east`. `while`, `if`, variáveis, funções, o segundo
 robô, listas, `for` e a busca em largura aparecem cada um no contrato que precisa deles, com explicação, exemplo e dica. Usar algo
 ainda não ensinado dá um erro amigável dizendo em qual contrato ele aparece.
 
-Os oito primeiros capítulos da [ementa de 60 contratos](docs/ementa-60-contratos.md) ocupam as posições 1 a 49.
-O 50 (Caminho mais curto) é provisório, até o capítulo 10 substituí-lo.
+Os nove primeiros capítulos da [ementa de 60 contratos](docs/ementa-60-contratos.md) ocupam as posições 1 a 55.
+O 56 (Caminho mais curto) é provisório, até o capítulo 10 substituí-lo.
 A partir do capítulo 3 (Tomar decisões), muitos contratos têm vários mapas e o mesmo código precisa resolver todos.
 No capítulo 6 (Encontrar erros), cada contrato começa com um código com defeito para consertar com o replay e o depurador.
 Após o 5º, **Treinar** executa o código no contrato atual sem avançar nem pagar a recompensa.

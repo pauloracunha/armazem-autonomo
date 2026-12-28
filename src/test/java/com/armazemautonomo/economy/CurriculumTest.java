@@ -564,12 +564,136 @@ public class CurriculumTest {
                           end
                         end
                         """, List.of("", "", "")),
-                Arguments.of("c50", "", List.of(BFS_C18 + LOOP_C10.formatted("""
+                Arguments.of("c50", "", List.of(PROCURAR)),
+                Arguments.of("c51", "", List.of(MAIS_PERTO)),
+                Arguments.of("c52", "", List.of(ORDENAR)),
+                Arguments.of("c53", "", List.of(DESFAZER)),
+                Arguments.of("c54", "", List.of(CHEGADA)),
+                Arguments.of("c55", "", List.of(DESPACHOS)),
+                Arguments.of("c56", "", List.of(BFS_C18 + LOOP_C10.formatted("""
                         ir(shelf_x(item), shelf_y(item))
                         pick()
                         ir(dock_x(), dock_y())
                         drop()"""))));
     }
+
+    static final String PROCURAR = """
+            fn procurar(lista, alvo)
+              for i in 0..len(lista) do
+                if lista[i] == alvo then return i end
+              end
+              return nil
+            end
+            print(procurar(orders(), "chip"))
+            """;
+
+    static final String MAIS_PERTO = DISTANCIA + """
+            let fila = orders()
+            let melhor = 0
+            let menor = distancia(x(), shelf_x(fila[0]))
+            for i in 0..len(fila) do
+              let d = distancia(x(), shelf_x(fila[i]))
+              if d < menor then
+                menor = d
+                melhor = i
+              end
+            end
+            print(melhor)
+            print(menor)
+            """;
+
+    static final String ORDENAR = """
+            let rota = []
+            for item in orders() do push(rota, shelf_x(item)) end
+            for i in 0..len(rota) do
+              let menor = i
+              for j in i..len(rota) do
+                if rota[j] < rota[menor] then menor = j end
+              end
+              let guardado = rota[i]
+              rota[i] = rota[menor]
+              rota[menor] = guardado
+            end
+            print(rota)
+            """;
+
+    static final String DESFAZER = """
+            let pilha = []
+            while x() != shelf_x("caixa") or y() != shelf_y("caixa") do
+              if can_move(north) then
+                move(north)
+                push(pilha, south)
+              else
+                move(east)
+                push(pilha, west)
+              end
+            end
+            pick()
+            while len(pilha) > 0 do move(pop(pilha)) end
+            move(west)
+            drop()
+            """;
+
+    static final String CHEGADA = IR_X + """
+            let fila = []
+            while true do
+              if len(fila) == 0 then
+                for item in orders() do push(fila, item) end
+              end
+              if len(fila) == 0 then
+                wait()
+              else
+                let item = remove(fila, 0)
+                ir_x(shelf_x(item))
+                pick()
+                ir_x(dock_x())
+                drop()
+              end
+            end
+            """;
+
+    static final String DESPACHOS = IR_X + DISTANCIA + """
+            fn passos(rota)
+              let aqui = dock_x()
+              let total = 0
+              for item in rota do
+                total = total + distancia(aqui, shelf_x(item))
+                aqui = shelf_x(item)
+              end
+              return total + distancia(aqui, dock_x())
+            end
+            fn mais_perto(lista, aqui)
+              let melhor = 0
+              for i in 0..len(lista) do
+                if distancia(aqui, shelf_x(lista[i])) < distancia(aqui, shelf_x(lista[melhor])) then
+                  melhor = i
+                end
+              end
+              return melhor
+            end
+            fn proxima()
+              let resta = orders()
+              let rota = []
+              let aqui = dock_x()
+              while len(resta) > 0 do
+                let item = remove(resta, mais_perto(resta, aqui))
+                push(rota, item)
+                aqui = shelf_x(item)
+              end
+              return rota
+            end
+            let rota = proxima()
+            print(orders())
+            print(passos(orders()))
+            print(rota)
+            print(passos(rota))
+            for item in rota do
+              ir_x(shelf_x(item))
+              pick()
+            end
+            ir_x(dock_x())
+            drop()
+            """;
 
     /** c16: busca até %d pedidos por viagem com a caçamba. */
     static final String LOTE_C16 = """
@@ -651,7 +775,7 @@ public class CurriculumTest {
 
     @Test
     void andarNaDirecaoDoAlvoPrendeORoboNoLabirinto() {
-        RunResult result = play("c50", "", List.of(DESVIO));
+        RunResult result = play("c56", "", List.of(DESVIO));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -967,12 +1091,82 @@ public class CurriculumTest {
     }
 
     @Test
+    void algoritmosPrecisamFuncionarEmTodosOsMapas() {
+        // sem parar no primeiro achado, fica o último
+        String ultimo = """
+                let achado = nil
+                let fila = orders()
+                for i in 0..len(fila) do
+                  if fila[i] == "chip" then achado = i end
+                end
+                print(achado)
+                """;
+        assertThat(firstFailure("c50", "", List.of(ultimo))).startsWith("caso 1");
+        // return nil dentro do laço desiste no primeiro item diferente
+        String desiste = PROCURAR.replace("then return i end", "then return i end\nreturn nil");
+        assertThat(firstFailure("c50", "", List.of(desiste))).startsWith("caso 1");
+        assertThat(firstFailure("c50", "", List.of("print(1)"))).startsWith("caso 2");
+        // com <=, o empate fica com o último
+        assertThat(firstFailure("c51", "", List.of(MAIS_PERTO.replace("d < menor", "d <= menor")))).startsWith("caso 1");
+        assertThat(firstFailure("c51", "", List.of("print(1) print(3)"))).startsWith("caso 2");
+        // uma passada só deixa o resto fora de ordem; sem a variável extra, um valor some
+        assertThat(firstFailure("c52", "", List.of(ORDENAR.replace("for i in 0..len(rota)", "for i in 0..1")))).startsWith("caso 1");
+        assertThat(firstFailure("c52", "", List.of(ORDENAR.replace("rota[menor] = guardado", "rota[menor] = rota[i]")))).startsWith("caso 1");
+        assertThat(firstFailure("c52", "", List.of("print([2, 4, 6, 6])"))).startsWith("caso 2");
+    }
+
+    @Test
+    void pilhaEFilaExigemAOrdemCerta() {
+        // um passo a mais na volta entrega, mas não desfaz a ida
+        String comDesvio = DESFAZER.replace("while len(pilha) > 0 do move(pop(pilha)) end",
+                "move(south) move(east) move(west) move(west) move(west)");
+        assertThat(firstFailure("c53", "", List.of(comDesvio))).startsWith("caso 1").contains("inversa");
+        // descer sempre que der cai num desvio do segundo mapa
+        String outroCaminho = DESFAZER.replace("while len(pilha) > 0 do move(pop(pilha)) end",
+                "while y() < dock_y() do move(south) end while x() > dock_x() + 1 do move(west) end");
+        assertThat(firstFailure("c53", "", List.of(outroCaminho))).startsWith("caso 2");
+        // tirar do início da lista repete a ida na ordem errada
+        String comoFila = DESFAZER.replace("move(pop(pilha))", "let d = pilha[0] for i in 1..len(pilha) do pilha[i - 1] = pilha[i] end pop(pilha) move(d)");
+        assertThat(firstFailure("c53", "", List.of(comoFila))).startsWith("caso 1");
+        // pop atende quem chegou por último
+        assertThat(firstFailure("c54", "", List.of(CHEGADA.replace("remove(fila, 0)", "pop(fila)"))))
+                .startsWith("caso 1").contains("ordem de chegada");
+        // a solução com order(0) também respeita a chegada
+        assertThat(firstFailure("c54", "", List.of(IR_X + LOOP_C10.formatted(
+                "ir_x(shelf_x(item)) pick() ir_x(dock_x()) drop()")))).isNull();
+    }
+
+    @Test
+    void doisDespachosComparaAsRotasEntregando() {
+        // sem somar a volta à doca
+        assertThat(firstFailure("c55", "", List.of(DESPACHOS.replace("return total + distancia(aqui, dock_x())", "return total"))))
+                .startsWith("caso 1");
+        // mais perto da doca, e não de onde o robô estaria
+        assertThat(firstFailure("c55", "", List.of(DESPACHOS.replace("aqui = shelf_x(item)\n  end\n  return rota", "end\n  return rota"))))
+                .isNotNull();
+        // só calcular não basta
+        String soConsole = DESPACHOS.substring(0, DESPACHOS.lastIndexOf("for item in rota do"));
+        assertThat(firstFailure("c55", "", List.of(soConsole))).isNotNull();
+    }
+
+    @Test
+    void palavraQueMudouDeContratoContinuaComQuemJaUsava() {
+        // a V19 guarda pop para quem concluiu o c46, que o ensinava antes do c53
+        Set<String> done = before("c47");
+        assertThat(Curriculum.learned(done)).doesNotContain("pop");
+        assertThat(Curriculum.refusal(done).apply("pop")).contains("contrato 53");
+        assertThat(Curriculum.learned(done, Set.of("pop"))).contains("pop", "push").doesNotContain("remove");
+        assertThat(Curriculum.refusal(done, Set.of("pop")).apply("pop")).isNull();
+        assertThat(Curriculum.vocabulary(done, Set.of("pop")).refusal("pop")).isNull();
+    }
+
+    @Test
     void reservaSoEhEmprestadaNoCapituloQueAEnsina() {
         for (Contract c : Curriculum.all()) {
             boolean emprestado = c.id().equals("c48") || c.id().equals("c49");
             assertThat(c.modules()).as(c.id()).isEqualTo(emprestado ? Set.of("despacho") : Set.of());
         }
-        assertThatThrownBy(() -> play("c50", "", List.of("print(claimed(0))")))
+        assertThatThrownBy(() -> play("c56", "", List.of("print(claimed(0))")))
                 .isInstanceOf(CompileException.class).hasMessageContaining("Central de despacho");
     }
 

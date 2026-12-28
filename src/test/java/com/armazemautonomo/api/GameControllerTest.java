@@ -68,6 +68,9 @@ class GameControllerTest {
     @Autowired
     com.armazemautonomo.auth.PlayerSessionRepository sessions;
 
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     String token;
 
     /** Id do jogador da sessão {@link #token}. */
@@ -151,6 +154,36 @@ class GameControllerTest {
         mvc.perform(get("/api/players/me").header("X-Player-Token", token))
                 .andExpect(jsonPath("$.contract.id").value("c50"))
                 .andExpect(jsonPath("$.contract.modules.length()").value(0));
+    }
+
+    @Test
+    void palavraGuardadaContinuaValendoNoTurnoLivre() throws Exception {
+        completeUpTo("c46");
+        String usaPop = "let xs = [] push(xs, 1) print(pop(xs)) wait()";
+        play("", List.of(usaPop), "FREE")
+                .andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.detail", containsString("contrato 53")));
+        // o que a V19 faz com quem já tinha chegado ao c46
+        jdbc.update("insert into player_kept_words (player_id, word) values (?, 'pop')", playerId);
+        play("", List.of(usaPop), "FREE").andExpect(status().isOk());
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.syllabus[?(@.word == 'pop')].learned").value(true))
+                .andExpect(jsonPath("$.syllabus[?(@.word == 'remove')].learned").value(false));
+    }
+
+    @Test
+    void capitulo9ConcluidoLevaAoCaminhoMaisCurto() throws Exception {
+        completeUpTo("c49");
+        for (String id : List.of("c50", "c51", "c52", "c53", "c54", "c55")) {
+            List<String> sol = CurriculumTest.solution(id);
+            play(sol.getFirst(), sol.subList(1, sol.size()), "CONTRACT")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.contract").value(id))
+                    .andExpect(jsonPath("$.completed").value(true));
+        }
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.contract.id").value("c56"))
+                .andExpect(jsonPath("$.contracts[?(@.id == 'c55')].badge").value("Analista"));
     }
 
     @Test

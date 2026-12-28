@@ -111,7 +111,7 @@ public class GameController {
         Scenario next = service.nextScenario(player.getId());
         Set<String> done = player.getContracts();
         Contract current = Curriculum.current(done).orElse(null);
-        Set<String> learned = Curriculum.learned(done);
+        Set<String> learned = Curriculum.learned(done, player.getKeptWords());
         // o id só serve de token para convidado; conta Google usa o token de sessão
         return new PlayerState(GameDtos.AccountView.of(player),
                 player.getMoney(), player.getShifts() + 1,

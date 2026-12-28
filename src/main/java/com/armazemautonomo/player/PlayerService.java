@@ -70,7 +70,7 @@ public class PlayerService {
 
     /** Código inicial do turno livre, só com o que o jogador já aprendeu. */
     public static String starterFor(Player player) {
-        return Curriculum.learned(player.getContracts()).contains("order_count") ? STARTER_ROBOT : STARTER_LOOP;
+        return Curriculum.learned(player.getContracts(), player.getKeptWords()).contains("order_count") ? STARTER_ROBOT : STARTER_LOOP;
     }
 
     private final PlayerRepository players;
@@ -271,7 +271,7 @@ public class PlayerService {
             scenario = WarehouseBuilder.scenario(player.holdings(), player.seed(), number);
         }
 
-        var refusal = Curriculum.refusal(player.getContracts());
+        var refusal = Curriculum.refusal(player.getContracts(), player.getKeptWords());
         boolean contractMode = mode == Mode.CONTRACT;
         Set<String> modules = new java.util.HashSet<>(stats.modules());
         if (contract != null) {
@@ -281,7 +281,7 @@ public class PlayerService {
                 contractMode ? player.getContractCode() : player.getCode(),
                 contractMode ? player.getContractScripts() : player.getRobotScripts(),
                 scenario.floor().robotStarts().size(), Simulation.natives(modules, refusal),
-                Curriculum.vocabulary(player.getContracts()));
+                Curriculum.vocabulary(player.getContracts(), player.getKeptWords()));
         RunResult result = Simulation.run(scenario, fleet, properties.limits(), modules, true);
 
         if (mode == Mode.CONTRACT) {
@@ -293,7 +293,7 @@ public class PlayerService {
                 scenario = contract.scenario(caseIndex);
                 fleet = FleetProgram.compile(player.getContractCode(), player.getContractScripts(),
                         scenario.floor().robotStarts().size(), Simulation.natives(modules, refusal),
-                        Curriculum.vocabulary(player.getContracts()));
+                        Curriculum.vocabulary(player.getContracts(), player.getKeptWords()));
                 result = Simulation.run(scenario, fleet, properties.limits(), modules, true);
                 failure = contract.failure(result, caseIndex);
             }
@@ -354,8 +354,8 @@ public class PlayerService {
         WarehouseBuilder.Stats stats = daily.stats();
         int robots = scenario.floor().robotStarts().size();
         FleetProgram fleet = FleetProgram.compile(player.getCode(), player.getRobotScripts(), robots,
-                Simulation.natives(stats.modules(), Curriculum.refusal(player.getContracts())),
-                Curriculum.vocabulary(player.getContracts()));
+                Simulation.natives(stats.modules(), Curriculum.refusal(player.getContracts(), player.getKeptWords())),
+                Curriculum.vocabulary(player.getContracts(), player.getKeptWords()));
         RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
 
         DailyResult best = dailyResults.findByPlayerIdAndDay(player.getId(), daily.day())
@@ -453,8 +453,8 @@ public class PlayerService {
         Scenario scenario = WarehouseBuilder.scenario(player.holdings(), player.seed(), player.getShifts() + 1);
         FleetProgram fleet = FleetProgram.compile(player.getCode(), player.getRobotScripts(),
                 scenario.floor().robotStarts().size(),
-                Simulation.natives(stats.modules(), Curriculum.refusal(player.getContracts())),
-                Curriculum.vocabulary(player.getContracts()));
+                Simulation.natives(stats.modules(), Curriculum.refusal(player.getContracts(), player.getKeptWords())),
+                Curriculum.vocabulary(player.getContracts(), player.getKeptWords()));
         RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules());
         return Math.round(result.earnings() * stats.payoutMultiplier() * AWAY_RATE);
     }
