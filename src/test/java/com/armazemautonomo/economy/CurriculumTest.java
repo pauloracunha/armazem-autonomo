@@ -977,6 +977,16 @@ public class CurriculumTest {
     }
 
     @Test
+    void quemConcluiuDoisRobosContinuaUsandoRobotCount() {
+        // a V18 concede c44 e c45 a quem fez a aula antiga, que ensinava robot_id e robot_count
+        Set<String> done = before("c44");
+        done.addAll(List.of("c44", "c45"));
+        var natives = Simulation.natives(Set.of(), Curriculum.refusal(done));
+        FleetProgram.compile("print(robot_id()) print(robot_count())", List.of(""), 1, natives, Curriculum.vocabulary(done));
+        assertThat(Curriculum.learned(Set.of("c44", "c45"))).contains("robot_id", "robot_count");
+    }
+
+    @Test
     void cadaPalavraEhEnsinadaUmaVez() {
         assertThat(Curriculum.syllabus()).doesNotHaveDuplicates()
                 .contains("move", "while", "if", "let", "fn", "robot_id");

@@ -923,7 +923,7 @@ public final class Curriculum {
                 "Escreva a função de viagem uma vez só, na aba Comum. Cada robô imprime o seu número uma vez e entrega só o seu produto.",
                 List.of("Os dois robôs rodam o mesmo código. Como cada um descobre qual produto é o seu?",
                         "A aba Comum roda primeiro em todos os robôs. Uma função escrita lá, como ir(), vale nas abas R0 e R1.",
-                        "robot_id() diz o número do robô, contando a partir de zero. Com um if, o mesmo código toma decisões diferentes em cada robô."),
+                        "robot_id() diz o número do robô, contando a partir de zero, e robot_count() diz quantos robôs há na equipe. Com um if, o mesmo código toma decisões diferentes em cada robô."),
                 """
                         // Na aba Comum
                         let meu = "chip"
@@ -931,7 +931,7 @@ public final class Curriculum {
                           meu = "caixa"
                         end
                         print(meu)""",
-                List.of("robot_id"),
+                List.of("robot_id", "robot_count"),
                 "Use print(robot_id()) no começo. Depois, conte três viagens num while: espere enquanto o seu produto não estiver em orders().",
                 "",
                 60,
@@ -949,7 +949,7 @@ public final class Curriculum {
         add("c46", "Distribuir cartas",
                 "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
                 List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
-                        "robot_count() diz quantos robôs há na equipe. pop(lista) tira o último valor da lista e devolve: "
+                        "pop(lista) tira o último valor da lista e devolve: "
                                 + "é o contrário de push.",
                         "Divida os produtos como quem distribui cartas: o 1º vai para o robô 0, o 2º para o 1, o 3º para o 2 "
                                 + "e o 4º volta para o robô 0. A variável vez diz de quem é a vez; quando passa do último "
@@ -968,7 +968,7 @@ public final class Curriculum {
                             vez = 0
                           end
                         end""",
-                List.of("robot_count", "pop"),
+                List.of("pop"),
                 "Escreva tudo na aba Comum. Uma função que procura o primeiro pedido da sua lista ajuda: um for dentro "
                         + "de outro for.",
                 "",

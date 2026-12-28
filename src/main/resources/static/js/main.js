@@ -1200,6 +1200,7 @@ function contractBriefing() {
     ${ch ? `<p class="hud-label">Capítulo ${ch.number} · ${escapeHtml(ch.title)} · ${ch.position}/${ch.size}</p>` : ""}
     <h2 class="modal-title">${ch?.badge ? "🏆 Chefão · " : ""}${escapeHtml(c.title)}</h2>
     ${ch ? `<p class="brief-text"><strong>Antes de começar</strong> · ${escapeHtml(c.lesson[0])}</p>` : ""}
+    ${p.contracts.some((o) => o.done && o.number > c.number) ? `<p class="brief-text">🆕 <strong>A trilha ganhou contratos novos</strong> · este entrou antes de aulas que você já concluiu. Seu progresso, seu código e os turnos livres continuam valendo.</p>` : ""}
     <p class="goal">🎯 ${escapeHtml(c.goal)}</p>
     ${c.cases > 1 ? `<p class="brief-text">🗺️ <strong>${c.cases} mapas</strong> · o mesmo código roda em todos e só passa se resolver cada um, sem batidas.</p>` : ""}
     ${c.broken ? `<p class="brief-text">🔧 <strong>Código com defeito</strong> · este contrato começa com um código que não funciona. Carregue-o, rode e indique onde o resultado real se afasta do esperado antes de editar.</p>` : ""}

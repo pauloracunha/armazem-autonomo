@@ -175,7 +175,8 @@ public record Contract(
             }
         }
         int robots = result.frames().getFirst().robots().size();
-        if (EVERY_ROBOT_DELIVERS.contains(id)) {
+        // no c48, só o mapa com pedidos para todos: no outro, o único pedido é de quem reservar
+        if (EVERY_ROBOT_DELIVERS.contains(id) || id.equals("c48") && result.totalOrders() >= robots) {
             for (int r = 0; r < robots; r++) {
                 if (!itemsByRobot.containsKey(r)) {
                     return "O robô %d não entregou nada. Todos precisam participar.".formatted(r);

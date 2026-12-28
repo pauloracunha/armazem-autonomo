@@ -172,7 +172,7 @@ na ordem abaixo.
 | 26–31 | 26 · `fn` · 27 · parâmetro · 28 · dois parâmetros · 29 · `return` · 30 · escopo · 31 · central de rotas |
 | 32–36 | código com defeito para consertar: 32 · `end` que falta · 33 · `<=` no lugar de `<` · 34 · incremento errado · 35 · pedido lido uma vez só · 36 · revisão de turno |
 | 37–43 | 37 · `[]` · 38 · troca pelo índice · 39 · `len` · 40 · `for`, `in`, `orders` · 41 · intervalo `0..n` e caçamba · 42 · `push` · 43 · carga exata |
-| 44–49 | 44 · abas R0 e R1 · 45 · aba Comum, `robot_id` · 46 · `robot_count`, `pop` · 47 · prioridade e desvio · 48 · `claim`, `claimed` · 49 · hora do pico |
+| 44–49 | 44 · abas R0 e R1 · 45 · aba Comum, `robot_id`, `robot_count` · 46 · `pop` · 47 · prioridade e desvio · 48 · `claim`, `claimed` · 49 · hora do pico |
 | 50 | `remove`, `wall`, `width`, `height` |
 
 Nos contratos 8 a 11, 19, 23, 29, 30, 38, 40 e 45, o programa continua após a última entrega para permitir imprimir o resultado.
