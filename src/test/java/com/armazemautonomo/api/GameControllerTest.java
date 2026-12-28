@@ -131,6 +131,29 @@ class GameControllerTest {
     }
 
     @Test
+    void capitulo8EmprestaAReservaSoNosContratosDele() throws Exception {
+        completeUpTo("c47");
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.contract.id").value("c48"))
+                .andExpect(jsonPath("$.contract.modules[0]").value("despacho"))
+                .andExpect(jsonPath("$.stats.modules.length()").value(0));
+        for (String id : List.of("c48", "c49")) {
+            List<String> sol = CurriculumTest.solution(id);
+            play(sol.getFirst(), sol.subList(1, sol.size()), "CONTRACT")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.contract").value(id))
+                    .andExpect(jsonPath("$.completed").value(true));
+            // no turno livre a reserva continua dependendo da compra
+            play("", List.of("print(claimed(0))"), "FREE")
+                    .andExpect(status().is4xxClientError())
+                    .andExpect(jsonPath("$.detail", containsString("Central de despacho")));
+        }
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.contract.id").value("c50"))
+                .andExpect(jsonPath("$.contract.modules.length()").value(0));
+    }
+
+    @Test
     void primeiroContratoPagaEEnsinaOProximo() throws Exception {
         play("", List.of("move(east)\nmove(east)"), null)
                 .andExpect(status().isOk())
@@ -198,7 +221,7 @@ class GameControllerTest {
 
         mvc.perform(post("/api/players/me/upgrades/robo-2").header("X-Player-Token", token))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail", containsString("Contrato 44")));
+                .andExpect(jsonPath("$.detail", containsString("Contrato 45")));
         mvc.perform(post("/api/players/me/upgrades/turno-longo").header("X-Player-Token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stats.maxTicks").value(200))

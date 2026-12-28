@@ -1,9 +1,13 @@
 package com.armazemautonomo.economy;
 
 import com.armazemautonomo.sim.FloorPlanParser;
+import com.armazemautonomo.sim.Position;
 import com.armazemautonomo.sim.Scenario;
 import com.armazemautonomo.sim.RunResult;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,10 +53,20 @@ public record Contract(
     /** Contratos com caçamba em que o robô precisa terminar sem carga sobrando. */
     private static final Set<String> NO_LEFTOVER = Set.of("c41", "c43");
 
+    /** Contratos em que todo robô da frota precisa entregar pelo menos um pedido. */
+    private static final Set<String> EVERY_ROBOT_DELIVERS = Set.of("c44", "c45", "c49");
+    /** Módulos emprestados: valem só dentro do contrato, sem compra na árvore. */
+    private static final Map<String, Set<String>> BORROWED_MODULES = Map.of("c48", Set.of("despacho"), "c49", Set.of("despacho"));
+
     private static final Map<Character, String> LEGEND = Map.of('a', "caixa", 'b', "chip", 'c', "tela", 'd', "bateria");
 
     public Scenario scenario() {
         return scenario(0);
+    }
+
+    /** Módulos que o contrato empresta, além dos que o jogador já tem. */
+    public Set<String> modules() {
+        return BORROWED_MODULES.getOrDefault(id, Set.of());
     }
 
     /** Quantos mapas o mesmo código precisa resolver. */
@@ -68,7 +82,7 @@ public record Contract(
         // nos contratos o que vale é concluir: os pedidos não têm valor nem prazo apertado
         var list = caseOrders.stream().map(a -> new Scenario.Order(a.item(), a.tick(), maxTicks, 0)).toList();
         // sem pedidos, o caso termina quando o programa acaba
-        boolean runToEnd = !expectedOutput(caseIndex).isEmpty() || caseOrders.isEmpty();
+        boolean runToEnd = !expectedOutput(caseIndex).isEmpty() || caseOrders.isEmpty() || id.equals("c45");
         return new Scenario(floor, list, maxTicks, caseRules, runToEnd);
     }
 
@@ -127,6 +141,8 @@ public record Contract(
         if (NO_LEFTOVER.contains(id) && !result.frames().getLast().robots().getFirst().cargo().isEmpty()) {
             return "Sobrou carga no robô. Pegue só o que a fila pede.";
         }
+        String teamFailure = teamFailure(result, caseIndex);
+        if (teamFailure != null) return teamFailure;
         var expected = expectedOutput(caseIndex);
         if (expected.isEmpty()) return null;
         if (!expected.equals(result.logs().stream().map(RunResult.LogLine::text).toList())) {
@@ -144,5 +160,58 @@ public record Contract(
             }
         }
         return null;
+    }
+
+    /** Regras do capítulo 8: quem entregou, o quê e em qual doca. Nulo se a equipe cumpriu todas. */
+    private String teamFailure(RunResult result, int caseIndex) {
+        Map<Integer, Set<String>> itemsByRobot = new HashMap<>();
+        Set<Position> docksUsed = new HashSet<>();
+        for (var frame : result.frames()) {
+            for (var event : frame.events()) {
+                if (event.type() != RunResult.EventType.DELIVER) continue;
+                itemsByRobot.computeIfAbsent(event.robot(), r -> new HashSet<>()).add(event.detail());
+                var robot = frame.robots().get(event.robot());
+                docksUsed.add(new Position(robot.x(), robot.y()));
+            }
+        }
+        int robots = result.frames().getFirst().robots().size();
+        if (EVERY_ROBOT_DELIVERS.contains(id)) {
+            for (int r = 0; r < robots; r++) {
+                if (!itemsByRobot.containsKey(r)) {
+                    return "O robô %d não entregou nada. Todos precisam participar.".formatted(r);
+                }
+            }
+        }
+        if (id.equals("c45")) {
+            if (!Collections.disjoint(itemsByRobot.get(0), itemsByRobot.get(1))) {
+                return "Os dois robôs entregaram o mesmo produto. Cada um deve atender só o seu.";
+            }
+            for (int r = 0; r < robots; r++) {
+                int robot = r;
+                var lines = result.logs().stream().filter(l -> l.robot() == robot).map(RunResult.LogLine::text).toList();
+                if (!lines.equals(List.of(String.valueOf(robot)))) {
+                    return "O robô %d deve imprimir só o número dele, uma vez.".formatted(robot);
+                }
+            }
+        }
+        if (id.equals("c48") && pickedMoreThanAsked(result, scenario(caseIndex))) {
+            return "Saíram mais caixas da estante do que pedidos. Só busque quando claim(i) responder true.";
+        }
+        if (id.equals("c49") && docksUsed.size() < scenario(caseIndex).floor().docks().size()) {
+            return "Uma das docas não recebeu nada. Entregue na doca mais próxima da estante.";
+        }
+        return null;
+    }
+
+    /** Se em algum momento as coletas passaram dos pedidos que já tinham chegado. */
+    private static boolean pickedMoreThanAsked(RunResult result, Scenario scenario) {
+        long picked = 0;
+        for (var frame : result.frames()) {
+            picked += frame.events().stream().filter(e -> e.type() == RunResult.EventType.PICK).count();
+            if (picked > scenario.orders().stream().filter(o -> o.arrival() <= frame.tick()).count()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

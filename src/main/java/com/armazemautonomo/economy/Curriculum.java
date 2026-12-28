@@ -23,7 +23,7 @@ public final class Curriculum {
     /** Contrato a partir do qual os turnos livres (economia) ficam disponíveis. */
     public static final String FREE_SHIFTS = "c20";
     /** Contrato que apresenta a aba Comum (código compartilhado entre robôs). */
-    public static final String COMMON_TAB = "c44";
+    public static final String COMMON_TAB = "c45";
 
     /** Capítulos da trilha guiada: o último contrato de cada um é o chefão, que dá a medalha. */
     public record Chapter(int number, String title, String badge, String first, String last) { }
@@ -42,7 +42,8 @@ public final class Curriculum {
             new Chapter(4, "Automatizar tarefas", "Automação", "c19", "c25"),
             new Chapter(5, "Organizar código", "Organizador", "c26", "c31"),
             new Chapter(6, "Encontrar erros", "Detetive", "c32", "c36"),
-            new Chapter(7, "Trabalhar com dados", "Inventarista", "c37", "c43"));
+            new Chapter(7, "Trabalhar com dados", "Inventarista", "c37", "c43"),
+            new Chapter(8, "Coordenar robôs", "Coordenador", "c44", "c49"));
 
     /** Contratos que começam com um código com defeito: o código inicial é o que o jogador conserta. */
     private static final Set<String> BROKEN = Set.of("c32", "c33", "c34", "c35", "c36");
@@ -896,35 +897,96 @@ public final class Curriculum {
                 List.of(new Contract.Case(fila, List.of(new Arrival("chip", 0), new Arrival("chip", 0), new Arrival("tela", 0),
                         new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)), null, null)));
 
-        add("c44", "Dois robôs",
-                "Um segundo robô entrou na equipe. Sozinho não dá tempo: dividam o trabalho.",
-                List.of("Compare as primeiras mensagens dos dois robôs. Por que o mesmo código imprime textos diferentes?",
-                        "Cada robô tem a sua aba (R0, R1) com o código só dele. A aba Comum roda primeiro em todos: coloque lá as funções que os dois usam, como ir().",
-                        "robot_id() diz o número do robô e robot_count() quantos são, útil para código no Comum. Cuidado: um robô não atravessa o outro."),
+        // Capítulo 8 · Coordenar robôs. Os robôs agem no mesmo tick: dividem o chão e a fila de pedidos.
+        add("c44", "Duas cabines",
+                "Agora são dois robôs, cada um no seu corredor. Programe os dois: cada um faz uma entrega.",
+                List.of("O código que serve para o R0 serve para o R1? Compare o lado da estante e o da doca em cada corredor.",
+                        "Cada robô tem a sua aba, R0 e R1, com o código só dele. Clique num robô no armazém para abrir a aba dele.",
+                        "Os dois agem no mesmo tick, mas as variáveis são separadas: um nome criado em R0 não existe em R1."),
                 """
-                        // Cole na aba Comum
+                        // Esta linha está na aba R0. A aba R1 pode ter outra.
+                        print("cabine de cima")""",
+                List.of(),
+                "R0 anda para a direita e R1 para a esquerda. Cada um dá três passos até a estante e mais quatro até a doca.",
+                "",
+                30,
+                List.of("##########",
+                        "#R..a...D#",
+                        "#........#",
+                        "##########",
+                        "#D...b..R#",
+                        "#........#",
+                        "##########"),
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0)), 30, Scenario.Rules.NORMAL);
+
+        add("c45", "Uma equipe",
+                "Escreva a função de viagem uma vez só, na aba Comum. Cada robô imprime o seu número uma vez e entrega só o seu produto.",
+                List.of("Os dois robôs rodam o mesmo código. Como cada um descobre qual produto é o seu?",
+                        "A aba Comum roda primeiro em todos os robôs. Uma função escrita lá, como ir(), vale nas abas R0 e R1.",
+                        "robot_id() diz o número do robô, contando a partir de zero. Com um if, o mesmo código toma decisões diferentes em cada robô."),
+                """
+                        // Na aba Comum
+                        let meu = "chip"
                         if robot_id() == 0 then
-                          print("caixa e chip")
-                        else
-                          print("tela e bateria")
-                        end""",
-                List.of("robot_id", "robot_count"),
-                "Divida por produto: cada robô só atende os pedidos dos seus itens. Cada um tem a sua doca.",
+                          meu = "caixa"
+                        end
+                        print(meu)""",
+                List.of("robot_id"),
+                "Use print(robot_id()) no começo. Depois, conte três viagens num while: espere enquanto o seu produto não estiver em orders().",
                 "",
                 60,
                 List.of("##########",
-                        "#.a.b.c.d#",
+                        "#.a....b.#",
                         "#........#",
                         "#........#",
-                        "#R.....R.#",
+                        "#R......R#",
                         "#D......D#",
                         "##########"),
-                List.of(new Arrival("caixa", 0), new Arrival("bateria", 0), new Arrival("chip", 10), new Arrival("tela", 10),
-                        new Arrival("caixa", 25), new Arrival("bateria", 25), new Arrival("tela", 40), new Arrival("chip", 40),
-                        new Arrival("caixa", 55), new Arrival("bateria", 55), new Arrival("chip", 70), new Arrival("tela", 70)),
-                150, Scenario.Rules.NORMAL);
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("chip", 15), new Arrival("caixa", 20),
+                        new Arrival("caixa", 35), new Arrival("chip", 40)),
+                80, Scenario.Rules.NORMAL);
 
-        add("c45", "Trânsito",
+        add("c46", "Distribuir cartas",
+                "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
+                List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
+                        "robot_count() diz quantos robôs há na equipe. pop(lista) tira o último valor da lista e devolve: "
+                                + "é o contrário de push.",
+                        "Divida os produtos como quem distribui cartas: o 1º vai para o robô 0, o 2º para o 1, o 3º para o 2 "
+                                + "e o 4º volta para o robô 0. A variável vez diz de quem é a vez; quando passa do último "
+                                + "robô, volta a 0. Cada robô guarda só os produtos da sua vez.",
+                        "Depois, cada robô só atende os pedidos de orders() que estão na lista dele."),
+                """
+                        let produtos = ["caixa", "chip", "tela", "bateria"]
+                        let meus = []
+                        let vez = 0
+                        for p in produtos do
+                          if vez == robot_id() then
+                            push(meus, p)
+                          end
+                          vez = vez + 1
+                          if vez == robot_count() then
+                            vez = 0
+                          end
+                        end""",
+                List.of("robot_count", "pop"),
+                "Escreva tudo na aba Comum. Uma função que procura o primeiro pedido da sua lista ajuda: um for dentro "
+                        + "de outro for.",
+                "",
+                70,
+                List.of("#############",
+                        "#.a.d..b..c.#",
+                        "#...........#",
+                        "#...........#",
+                        "#.R....R..R.#",
+                        "#.D....D..D.#",
+                        "#############"),
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0),
+                        new Arrival("bateria", 8), new Arrival("tela", 12), new Arrival("caixa", 16),
+                        new Arrival("chip", 24), new Arrival("bateria", 30), new Arrival("tela", 36),
+                        new Arrival("caixa", 44), new Arrival("chip", 50), new Arrival("bateria", 56)),
+                110, Scenario.Rules.NORMAL);
+
+        add("c47", "Vez de passar",
                 "Os dois robôs buscam caixas na mesma estante e cruzam o mesmo corredor. Entreguem as 8 sem travar.",
                 List.of("Teste a regra de prioridade. Quando os robôs se encontram, qual espera e qual desvia?",
                         "Quando outro robô está na casa da frente, move() não anda e devolve false. Se os dois insistirem, "
@@ -946,7 +1008,7 @@ public final class Curriculum {
                 "Ande primeiro na horizontal e só depois acerte a linha: assim, depois de desviar, o robô 1 "
                         + "continua pela linha de cima e só desce quando já passou do outro.",
                 "",
-                70,
+                100,
                 List.of("##########",
                         "#........#",
                         "#DR....Ra#",
@@ -956,47 +1018,71 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 130, Scenario.Rules.NORMAL);
 
-        add("c46", "Dividir a frota",
-                "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
-                List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
-                        "push(lista, valor) põe um valor no fim da lista; pop(lista) tira o último e devolve. "
-                                + "Comece com uma lista vazia, [], e encha com push.",
-                        "Divida os produtos como quem distribui cartas: o 1º vai para o robô 0, o 2º para o 1, o 3º para o 2 "
-                                + "e o 4º volta para o robô 0. A variável vez diz de quem é a vez; quando passa do último "
-                                + "robô, volta a 0. Cada robô guarda só os produtos da sua vez.",
-                        "Depois, cada robô só atende os pedidos de orders() que estão na lista dele."),
+        var disputa = List.of("###########",
+                "#....a....#",
+                "#.........#",
+                "#R.......R#",
+                "#D.......D#",
+                "###########");
+        add("c48", "Pedido disputado",
+                "Dois robôs, uma estante e a mesma fila. Busque só o que você reservou: cada pedido vale uma única coleta.",
+                List.of("Se os dois robôs lerem order(0) no mesmo tick, quantas caixas saem da estante?",
+                        "Uma reserva dá a um robô o direito de atender um pedido. claim(i) tenta reservar o pedido i e responde true só para quem conseguiu.",
+                        "claimed(i) diz se o pedido i já tem dono. As duas respondem na hora, sem gastar tick. Se outro robô chegou antes, procure o próximo pedido ou espere.",
+                        "Neste capítulo a Central de despacho é emprestada. Nos turnos livres, claim e claimed dependem de comprá-la na árvore de melhorias."),
                 """
-                        let produtos = ["caixa", "chip", "tela", "bateria"]
-                        let meus = []
-                        let vez = 0
-                        for p in produtos do
-                          if vez == robot_id() then
-                            push(meus, p)
-                          end
-                          vez = vez + 1
-                          if vez == robot_count() then
-                            vez = 0
+                        for i in 0..order_count() do
+                          if not claimed(i) then
+                            print(claim(i))
                           end
                         end""",
-                List.of("pop"),
-                "Escreva tudo na aba Comum. Uma função que procura o primeiro pedido da sua lista ajuda: um for dentro "
-                        + "de outro for.",
+                List.of("claim", "claimed"),
+                "Escreva uma função que percorre a fila e devolve true quando claim(i) der certo. Guarde dock_x() e dock_y() no começo, para cada robô voltar à sua doca.",
                 "",
-                100,
-                List.of("#############",
-                        "#.a.d..b..c.#",
-                        "#...........#",
-                        "#...........#",
-                        "#.R....R..R.#",
-                        "#.D....D..D.#",
-                        "#############"),
-                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0),
-                        new Arrival("bateria", 8), new Arrival("tela", 12), new Arrival("caixa", 16),
-                        new Arrival("chip", 24), new Arrival("bateria", 30), new Arrival("tela", 36),
-                        new Arrival("caixa", 44), new Arrival("chip", 50), new Arrival("bateria", 56)),
-                110, Scenario.Rules.NORMAL);
+                110,
+                disputa, List.of(new Arrival("caixa", 0)), 55, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(disputa, List.of(new Arrival("caixa", 0), new Arrival("caixa", 6),
+                        new Arrival("caixa", 24), new Arrival("caixa", 30)), null, null)));
 
-        add("c47", "Caminho mais curto",
+        var picoPedidos = List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0),
+                new Arrival("tela", 10), new Arrival("caixa", 12), new Arrival("chip", 14),
+                new Arrival("caixa", 25), new Arrival("caixa", 25), new Arrival("tela", 30),
+                new Arrival("chip", 40), new Arrival("tela", 42), new Arrival("caixa", 44));
+        add("c49", "Hora do pico",
+                "Entregue 12 pedidos com três robôs. Todos precisam participar e as duas docas precisam receber carga.",
+                List.of("O que pode dar errado quando três robôs dividem a mesma fila e o mesmo chão? Liste antes de escrever.",
+                        "Chefão do capítulo: nenhum comando novo. Combine a função de viagem no Comum, a reserva com claim e a prioridade para passar.",
+                        "dock_x() e dock_y() apontam a doca mais próxima de onde o robô está. Pergunte depois de pegar a carga.",
+                        "Com três robôs, a prioridade precisa separar todos: se dois desviarem no mesmo tick para o mesmo lado, continuam frente a frente. Faça cada um esperar um tempo diferente antes de desviar.",
+                        "Desafio extra: termine sem nenhuma colisão."),
+                """
+                        fn livre_ao_lado()
+                          if can_move(north) then return north end
+                          return south
+                        end
+                        print(livre_ao_lado())""",
+                List.of(),
+                "Junte o reservar do contrato 48 com o passo do 47. Aqui bater na parede reprova: antes de desviar, confira com can_move. Quem ficar sem pedido deve sair da frente das docas: guarde x() e y() da partida e volte para lá.",
+                "",
+                130,
+                List.of("###############",
+                        "#..a...b...c..#",
+                        "#.............#",
+                        "#.............#",
+                        "#.............#",
+                        "#D...R.R.R...D#",
+                        "###############"),
+                picoPedidos, 140, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("###############",
+                        "#D...R.R.R...D#",
+                        "#.............#",
+                        "#.............#",
+                        "#.............#",
+                        "#..c...a...b..#",
+                        "###############"), picoPedidos, null, null)));
+
+        // Provisório: é a busca em largura do capítulo 10, que vai substituí-lo.
+        add("c50", "Caminho mais curto",
                 "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
                 List.of("Desenhe as casas vizinhas da doca. Compare com a fila impressa. Por que uma parede fica de fora?",
                         "A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "

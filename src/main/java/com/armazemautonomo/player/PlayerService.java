@@ -273,12 +273,16 @@ public class PlayerService {
 
         var refusal = Curriculum.refusal(player.getContracts());
         boolean contractMode = mode == Mode.CONTRACT;
+        Set<String> modules = new java.util.HashSet<>(stats.modules());
+        if (contract != null) {
+            modules.addAll(contract.modules());
+        }
         FleetProgram fleet = FleetProgram.compile(
                 contractMode ? player.getContractCode() : player.getCode(),
                 contractMode ? player.getContractScripts() : player.getRobotScripts(),
-                scenario.floor().robotStarts().size(), Simulation.natives(stats.modules(), refusal),
+                scenario.floor().robotStarts().size(), Simulation.natives(modules, refusal),
                 Curriculum.vocabulary(player.getContracts()));
-        RunResult result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
+        RunResult result = Simulation.run(scenario, fleet, properties.limits(), modules, true);
 
         if (mode == Mode.CONTRACT) {
             // O mesmo código roda em cada mapa do contrato; o replay mostra o primeiro que falhou (ou o último).
@@ -288,9 +292,9 @@ public class PlayerService {
                 caseIndex++;
                 scenario = contract.scenario(caseIndex);
                 fleet = FleetProgram.compile(player.getContractCode(), player.getContractScripts(),
-                        scenario.floor().robotStarts().size(), Simulation.natives(stats.modules(), refusal),
+                        scenario.floor().robotStarts().size(), Simulation.natives(modules, refusal),
                         Curriculum.vocabulary(player.getContracts()));
-                result = Simulation.run(scenario, fleet, properties.limits(), stats.modules(), true);
+                result = Simulation.run(scenario, fleet, properties.limits(), modules, true);
                 failure = contract.failure(result, caseIndex);
             }
             boolean completed = failure == null;

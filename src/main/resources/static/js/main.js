@@ -170,8 +170,8 @@ function renderTabs() {
   $("tab-hint").innerHTML = state.tab === "common"
     ? `Roda <b>primeiro em todos</b> os robôs. Funções definidas aqui valem em todas as abas.`
     : isBlank(ed?.value ?? "")
-      ? `Aba vazia: o robô ${state.tab} executa só o <b>Comum</b>.`
-      : `Só o <b>robô ${state.tab}</b>, logo depois do Comum. Clique num robô no armazém para trocar.`;
+      ? commonVisible() ? `Aba vazia: o robô ${state.tab} executa só o <b>Comum</b>.` : `Aba vazia: o robô ${state.tab} fica parado.`
+      : `Só o <b>robô ${state.tab}</b>${commonVisible() ? ", logo depois do Comum" : ""}. Clique num robô no armazém para trocar.`;
 }
 
 function selectTab(tab, focus = true) {
@@ -338,6 +338,7 @@ function setMode(mode) {
   state.shift = null;
   state.tab = undefined;
   updateTopBar();
+  renderManual();
   syncEditors(state.player);
   loadPreview();
   briefing();
@@ -425,9 +426,10 @@ function renderManual() {
       + "</dl>";
   }
   if (learned.has("while")) html += `<p class="hint">Comparações: <code>== != &lt; &gt; &lt;= &gt;=</code> · contas: <code>+ - * /</code> · <code>%</code> dá o resto da divisão (5 % 2 = 1) · textos entre aspas: <code>"chip"</code></p>`;
-  const modules = MODULE_DOCS.filter(([m]) => p.stats.modules.includes(m));
+  const borrowed = state.mode === "CONTRACT" ? p.contract?.modules ?? [] : [];
+  const modules = MODULE_DOCS.filter(([m]) => p.stats.modules.includes(m) || borrowed.includes(m));
   if (modules.length) {
-    html += `<h3>Módulos <small>comprados na árvore ou já usados em outra filial</small></h3><dl>`
+    html += `<h3>Módulos <small>comprados na árvore, já usados em outra filial ou emprestados pelo contrato</small></h3><dl>`
       + modules.map(([, code, text]) => `<dt><code>${escapeHtml(code)}</code></dt><dd>${escapeHtml(text)}</dd>`).join("") + "</dl>";
   }
   if (p.commonTab) {
@@ -487,7 +489,7 @@ function trafficHtml(report, robots) {
       ${report.stuck.length ? "Clique para ver no replay:" : "O chão vermelho no replay mostra onde."}</p>
     ${lines ? `<ul>${lines}</ul>` : ""}
     ${report.stuck.length && robots > 1 ? `<p class="hint">Dois robôs insistindo um contra o outro travam para sempre.
-      Dê prioridade a um (o outro espera ou desvia)${state.mode === "FREE" ? ": veja o contrato “Trânsito”" : ""}.</p>` : ""}
+      Dê prioridade a um (o outro espera ou desvia)${state.mode === "FREE" ? ": veja o contrato “Vez de passar”" : ""}.</p>` : ""}
   </div>`;
 }
 
