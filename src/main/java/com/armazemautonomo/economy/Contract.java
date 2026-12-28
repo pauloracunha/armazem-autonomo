@@ -1,10 +1,13 @@
 package com.armazemautonomo.economy;
 
+import com.armazemautonomo.sim.Direction;
+import com.armazemautonomo.sim.Floor;
 import com.armazemautonomo.sim.FloorPlanParser;
 import com.armazemautonomo.sim.Position;
 import com.armazemautonomo.sim.Scenario;
 import com.armazemautonomo.sim.RunResult;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -78,7 +81,9 @@ public record Contract(
         /** Depois de pegar, o robô volta à partida pelas mesmas casas da ida, na ordem inversa. */
         RETRACES_STEPS,
         /** Os pedidos são entregues na ordem em que chegaram. */
-        ARRIVAL_ORDER
+        ARRIVAL_ORDER,
+        /** Nos mapas com um pedido só, o robô dá o menor número de passos: da partida à estante e dela à doca. */
+        SHORTEST_ROUTE_IF_SINGLE_ORDER
     }
 
     /**
@@ -184,6 +189,14 @@ public record Contract(
         if (has(Rule.ARRIVAL_ORDER) && !deliversInArrivalOrder(result, scenario(caseIndex))) {
             return "Um pedido passou na frente de outro. Atenda na ordem de chegada: o primeiro que entra é o primeiro que sai.";
         }
+        if (has(Rule.SHORTEST_ROUTE_IF_SINGLE_ORDER) && result.totalOrders() == 1) {
+            int walked = stepsWalked(result);
+            int shortest = shortestDelivery(scenario(caseIndex));
+            if (walked > shortest) {
+                return "Entregou em %d passos, mas dá para fazer em %d. Confira se cada casa recebe a distância da primeira onda que chega nela."
+                        .formatted(walked, shortest);
+            }
+        }
         String teamFailure = teamFailure(result, caseIndex);
         if (teamFailure != null) return teamFailure;
         var expected = expectedOutput(caseIndex);
@@ -281,5 +294,52 @@ public record Contract(
         var delivered = result.frames().stream().flatMap(f -> f.events().stream())
                 .filter(e -> e.type() == RunResult.EventType.DELIVER).map(RunResult.Event::detail).toList();
         return delivered.equals(scenario.orders().stream().map(Scenario.Order::item).toList());
+    }
+
+    /** Quantas casas o robô 0 andou no turno. */
+    private static int stepsWalked(RunResult result) {
+        int steps = 0;
+        Position last = null;
+        for (var frame : result.frames()) {
+            var robot = frame.robots().getFirst();
+            var here = new Position(robot.x(), robot.y());
+            if (last != null && !last.equals(here)) steps++;
+            last = here;
+        }
+        return steps;
+    }
+
+    /** O menor número de passos para atender o primeiro pedido, por qualquer estante do item e qualquer doca. */
+    static int shortestDelivery(Scenario scenario) {
+        var floor = scenario.floor();
+        String item = scenario.orders().getFirst().item();
+        var fromStart = distancesFrom(floor, floor.robotStarts().getFirst());
+        int best = Integer.MAX_VALUE;
+        for (var shelf : floor.shelves().entrySet()) {
+            Integer going = fromStart.get(shelf.getKey());
+            if (going == null || !shelf.getValue().equals(item)) continue;
+            var fromShelf = distancesFrom(floor, shelf.getKey());
+            for (Position dock : floor.docks()) {
+                if (fromShelf.containsKey(dock)) best = Math.min(best, going + fromShelf.get(dock));
+            }
+        }
+        return best;
+    }
+
+    /** Distância a pé de uma casa até cada casa alcançável. */
+    private static Map<Position, Integer> distancesFrom(Floor floor, Position from) {
+        Map<Position, Integer> distance = new HashMap<>(Map.of(from, 0));
+        var queue = new ArrayDeque<>(List.of(from));
+        while (!queue.isEmpty()) {
+            Position current = queue.poll();
+            for (Direction d : Direction.values()) {
+                Position next = current.step(d);
+                if (floor.tileAt(next).walkable() && !distance.containsKey(next)) {
+                    distance.put(next, distance.get(current) + 1);
+                    queue.add(next);
+                }
+            }
+        }
+        return distance;
     }
 }

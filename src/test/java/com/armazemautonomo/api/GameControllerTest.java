@@ -172,9 +172,12 @@ class GameControllerTest {
     }
 
     @Test
-    void capitulo9ConcluidoLevaAoCaminhoMaisCurto() throws Exception {
-        completeUpTo("c49");
-        for (String id : List.of("c50", "c51", "c52", "c53", "c54", "c55")) {
+    void ultimosCapitulosDaoAsMedalhasEEncerramATrilha() throws Exception {
+        completeUpTo("c55");
+        mvc.perform(get("/api/players/me").header("X-Player-Token", token))
+                .andExpect(jsonPath("$.contract.id").value("c56"))
+                .andExpect(jsonPath("$.contracts[?(@.id == 'c55')].badge").value("Analista"));
+        for (String id : List.of("c56", "c57", "c58", "c59", "c60")) {
             List<String> sol = CurriculumTest.solution(id);
             play(sol.getFirst(), sol.subList(1, sol.size()), "CONTRACT")
                     .andExpect(status().isOk())
@@ -182,8 +185,9 @@ class GameControllerTest {
                     .andExpect(jsonPath("$.completed").value(true));
         }
         mvc.perform(get("/api/players/me").header("X-Player-Token", token))
-                .andExpect(jsonPath("$.contract.id").value("c56"))
-                .andExpect(jsonPath("$.contracts[?(@.id == 'c55')].badge").value("Analista"));
+                .andExpect(jsonPath("$.contract").doesNotExist())
+                .andExpect(jsonPath("$.contracts.length()").value(60))
+                .andExpect(jsonPath("$.contracts[?(@.id == 'c60')].badge").value("Mestre de rotas"));
     }
 
     @Test
