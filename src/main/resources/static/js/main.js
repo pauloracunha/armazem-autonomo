@@ -380,7 +380,8 @@ const MANUAL = [
     ["len", "len(xs)", "quantos itens a lista (ou o texto) tem"],
     ["for", "for v in xs do … end", "repete para cada item da lista"],
     ["in", "for i in 0..n do … end", "conta de 0 até n - 1"],
-    ["push", "push(xs, v)   pop(xs)", "põe no fim / tira do fim e devolve"],
+    ["push", "push(xs, v)", "põe no fim da lista"],
+    ["pop", "pop(xs)", "tira do fim e devolve (nil se vazia)"],
     ["remove", "remove(xs, i)", "tira o item i e devolve (remove(fila, 0) = primeiro da fila)"]] },
   { group: "Sensores", note: "grátis, não gastam tick", items: [
     ["order", "order(i)", "item do pedido i (0 = o mais antigo)"],
@@ -1185,6 +1186,7 @@ function lessonFeedback(c, result, shift = {}) {
   if (i >= 0) return `Linha ${i + 1} do console · Esperado <code>${escapeHtml(expected[i])}</code>. Recebido <code>${escapeHtml(actual[i] ?? "sem saída")}</code>.`;
   if (actual.length > expected.length) return "Há linhas extras no console. Confira cada print().";
   if (result.delivered < result.totalOrders) return "A saída confere. Ainda há entregas pendentes.";
+  if (shift.caseFailure) return escapeHtml(shift.caseFailure);
   return "Os valores estão certos. Confira se cada print() vem no momento indicado, depois da ação correspondente.";
 }
 

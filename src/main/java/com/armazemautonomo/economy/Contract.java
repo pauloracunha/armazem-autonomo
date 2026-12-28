@@ -5,6 +5,7 @@ import com.armazemautonomo.sim.Position;
 import com.armazemautonomo.sim.Scenario;
 import com.armazemautonomo.sim.RunResult;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,6 +22,7 @@ import java.util.Set;
  * @param plan     planta em texto (legenda de {@link FloorPlanParser}; a-d = caixa, chip, tela, bateria)
  * @param orders   itens pedidos, com o tick de chegada de cada um
  * @param extraCases outros mapas em que o mesmo código precisa funcionar (o primeiro caso é o do próprio contrato)
+ * @param checks   o que conferir além das entregas: console, regras e módulos emprestados
  */
 public record Contract(
         String id,
@@ -37,7 +39,8 @@ public record Contract(
         List<Arrival> orders,
         int maxTicks,
         Scenario.Rules rules,
-        List<Case> extraCases) {
+        List<Case> extraCases,
+        Checks checks) {
 
     public record Arrival(String item, int tick) { }
 
@@ -48,15 +51,59 @@ public record Contract(
         }
     }
 
-    /** Contratos em que os pedidos só alimentam orders(): vale a saída do console, sem entregas. */
-    private static final Set<String> CONSOLE_ONLY = Set.of("c42");
-    /** Contratos com caçamba em que o robô precisa terminar sem carga sobrando. */
-    private static final Set<String> NO_LEFTOVER = Set.of("c41", "c43");
+    /** O que um contrato pode exigir além de entregar todos os pedidos. */
+    public enum Rule {
+        /** Os pedidos só alimentam orders(): vale a saída do console, sem entregas. */
+        CONSOLE_ONLY,
+        /** O programa continua depois da última entrega (contratos com saída esperada já fazem isso). */
+        RUN_TO_END,
+        /** Três prints em volta de uma entrega: antes de pegar, com a carga e depois de entregar. */
+        PRINTS_FOLLOW_CARGO,
+        /** O i-ésimo print vem logo depois da i-ésima entrega. */
+        PRINTS_FOLLOW_DELIVERIES,
+        /** Com caçamba, o robô precisa terminar sem carga sobrando. */
+        NO_LEFTOVER,
+        /** Todo robô da frota precisa entregar pelo menos um pedido. */
+        EVERY_ROBOT_DELIVERS,
+        /** O mesmo, só nos mapas com pedidos para todos: com um pedido só, ele é de quem reservar. */
+        EVERY_ROBOT_DELIVERS_IF_ENOUGH,
+        /** Dois robôs não entregam o mesmo produto. */
+        ONE_PRODUCT_EACH,
+        /** Cada robô imprime só o seu número, uma vez. */
+        PRINTS_OWN_ID,
+        /** As coletas nunca passam dos pedidos que já chegaram. */
+        NO_EXTRA_PICKS,
+        /** Todas as docas recebem carga. */
+        EVERY_DOCK_USED,
+        /** Depois de pegar, o robô volta à partida pelas mesmas casas da ida, na ordem inversa. */
+        RETRACES_STEPS,
+        /** Os pedidos são entregues na ordem em que chegaram. */
+        ARRIVAL_ORDER
+    }
 
-    /** Contratos em que todo robô da frota precisa entregar pelo menos um pedido. */
-    private static final Set<String> EVERY_ROBOT_DELIVERS = Set.of("c44", "c45", "c49");
-    /** Módulos emprestados: valem só dentro do contrato, sem compra na árvore. */
-    private static final Map<String, Set<String>> BORROWED_MODULES = Map.of("c48", Set.of("despacho"), "c49", Set.of("despacho"));
+    /**
+     * @param output  saída esperada no console no primeiro mapa (vazia: não confere)
+     * @param modules módulos emprestados: valem só dentro do contrato, sem compra na árvore
+     */
+    public record Checks(List<String> output, Set<Rule> rules, Set<String> modules) {
+        public static final Checks NONE = new Checks(List.of(), Set.of(), Set.of());
+
+        public static Checks console(String... lines) {
+            return new Checks(List.of(lines), Set.of(), Set.of());
+        }
+
+        public static Checks rules(Rule... rules) {
+            return NONE.with(rules);
+        }
+
+        public Checks with(Rule... rules) {
+            return new Checks(output, Set.of(rules), modules);
+        }
+
+        public Checks lending(String... modules) {
+            return new Checks(output, rules, Set.of(modules));
+        }
+    }
 
     private static final Map<Character, String> LEGEND = Map.of('a', "caixa", 'b', "chip", 'c', "tela", 'd', "bateria");
 
@@ -66,7 +113,7 @@ public record Contract(
 
     /** Módulos que o contrato empresta, além dos que o jogador já tem. */
     public Set<String> modules() {
-        return BORROWED_MODULES.getOrDefault(id, Set.of());
+        return checks.modules();
     }
 
     /** Quantos mapas o mesmo código precisa resolver. */
@@ -82,7 +129,7 @@ public record Contract(
         // nos contratos o que vale é concluir: os pedidos não têm valor nem prazo apertado
         var list = caseOrders.stream().map(a -> new Scenario.Order(a.item(), a.tick(), maxTicks, 0)).toList();
         // sem pedidos, o caso termina quando o programa acaba
-        boolean runToEnd = !expectedOutput(caseIndex).isEmpty() || caseOrders.isEmpty() || id.equals("c45");
+        boolean runToEnd = !expectedOutput(caseIndex).isEmpty() || caseOrders.isEmpty() || has(Rule.RUN_TO_END);
         return new Scenario(floor, list, maxTicks, caseRules, runToEnd);
     }
 
@@ -97,21 +144,11 @@ public record Contract(
     }
 
     public List<String> expectedOutput() {
-        return switch (id) {
-            case "c08" -> List.of("caixa", "2", "3", "21");
-            case "c09" -> List.of("0", "1", "0");
-            case "c10" -> List.of("12", "6");
-            case "c11" -> List.of("3", "6");
-            case "c12" -> List.of("true");
-            case "c19" -> List.of("4");
-            case "c23" -> List.of("8");
-            case "c29" -> List.of("3", "2");
-            case "c30" -> List.of("5", "10", "14", "3");
-            case "c38" -> List.of("2", "5", "6");
-            case "c40" -> List.of("caixa", "chip", "caixa");
-            case "c42" -> List.of("[\"chip\", \"chip\"]");
-            default -> List.of();
-        };
+        return checks.output();
+    }
+
+    private boolean has(Rule rule) {
+        return checks.rules().contains(rule);
     }
 
     public boolean completed(RunResult result) {
@@ -137,9 +174,15 @@ public record Contract(
         if (caseCount() > 1 && result.totalOrders() == 0 && result.ticks() >= maxTicks) {
             return "Neste mapa o programa precisa terminar antes do fim do turno. Limite a repetição.";
         }
-        if (!CONSOLE_ONLY.contains(id) && result.delivered() != result.totalOrders()) return result.message();
-        if (NO_LEFTOVER.contains(id) && !result.frames().getLast().robots().getFirst().cargo().isEmpty()) {
+        if (!has(Rule.CONSOLE_ONLY) && result.delivered() != result.totalOrders()) return result.message();
+        if (has(Rule.NO_LEFTOVER) && !result.frames().getLast().robots().getFirst().cargo().isEmpty()) {
             return "Sobrou carga no robô. Pegue só o que a fila pede.";
+        }
+        if (has(Rule.RETRACES_STEPS) && !retracesSteps(result)) {
+            return "A volta não desfez a ida. Depois de pegar, repita as casas na ordem inversa até a partida.";
+        }
+        if (has(Rule.ARRIVAL_ORDER) && !deliversInArrivalOrder(result, scenario(caseIndex))) {
+            return "Um pedido passou na frente de outro. Atenda na ordem de chegada: o primeiro que entra é o primeiro que sai.";
         }
         String teamFailure = teamFailure(result, caseIndex);
         if (teamFailure != null) return teamFailure;
@@ -151,18 +194,18 @@ public record Contract(
         // Os sensores e prints veem o quadro anterior à ação do tick.
         for (int i = 0; i < expected.size(); i++) {
             var frame = result.frames().get(result.logs().get(i).tick() - 1);
-            if (id.equals("c09") && (frame.robots().getFirst().cargo().size() != (i == 1 ? 1 : 0)
+            if (has(Rule.PRINTS_FOLLOW_CARGO) && (frame.robots().getFirst().cargo().size() != (i == 1 ? 1 : 0)
                     || frame.deliveredOrders().size() != (i == 2 ? 1 : 0))) {
                 return "Os valores estão certos. Confira se cada print() vem no momento indicado, depois da ação correspondente.";
             }
-            if (id.equals("c11") && frame.deliveredOrders().size() != i + 1) {
+            if (has(Rule.PRINTS_FOLLOW_DELIVERIES) && frame.deliveredOrders().size() != i + 1) {
                 return "Os valores estão certos. Confira se cada print() vem no momento indicado, depois da ação correspondente.";
             }
         }
         return null;
     }
 
-    /** Regras do capítulo 8: quem entregou, o quê e em qual doca. Nulo se a equipe cumpriu todas. */
+    /** Regras da equipe: quem entregou, o quê e em qual doca. Nulo se a equipe cumpriu todas. */
     private String teamFailure(RunResult result, int caseIndex) {
         Map<Integer, Set<String>> itemsByRobot = new HashMap<>();
         Set<Position> docksUsed = new HashSet<>();
@@ -175,18 +218,18 @@ public record Contract(
             }
         }
         int robots = result.frames().getFirst().robots().size();
-        // no c48, só o mapa com pedidos para todos: no outro, o único pedido é de quem reservar
-        if (EVERY_ROBOT_DELIVERS.contains(id) || id.equals("c48") && result.totalOrders() >= robots) {
+        if (has(Rule.EVERY_ROBOT_DELIVERS)
+                || has(Rule.EVERY_ROBOT_DELIVERS_IF_ENOUGH) && result.totalOrders() >= robots) {
             for (int r = 0; r < robots; r++) {
                 if (!itemsByRobot.containsKey(r)) {
                     return "O robô %d não entregou nada. Todos precisam participar.".formatted(r);
                 }
             }
         }
-        if (id.equals("c45")) {
-            if (!Collections.disjoint(itemsByRobot.get(0), itemsByRobot.get(1))) {
-                return "Os dois robôs entregaram o mesmo produto. Cada um deve atender só o seu.";
-            }
+        if (has(Rule.ONE_PRODUCT_EACH) && !Collections.disjoint(itemsByRobot.get(0), itemsByRobot.get(1))) {
+            return "Os dois robôs entregaram o mesmo produto. Cada um deve atender só o seu.";
+        }
+        if (has(Rule.PRINTS_OWN_ID)) {
             for (int r = 0; r < robots; r++) {
                 int robot = r;
                 var lines = result.logs().stream().filter(l -> l.robot() == robot).map(RunResult.LogLine::text).toList();
@@ -195,10 +238,10 @@ public record Contract(
                 }
             }
         }
-        if (id.equals("c48") && pickedMoreThanAsked(result, scenario(caseIndex))) {
+        if (has(Rule.NO_EXTRA_PICKS) && pickedMoreThanAsked(result, scenario(caseIndex))) {
             return "Saíram mais caixas da estante do que pedidos. Só busque quando claim(i) responder true.";
         }
-        if (id.equals("c49") && docksUsed.size() < scenario(caseIndex).floor().docks().size()) {
+        if (has(Rule.EVERY_DOCK_USED) && docksUsed.size() < scenario(caseIndex).floor().docks().size()) {
             return "Uma das docas não recebeu nada. Entregue na doca mais próxima da estante.";
         }
         return null;
@@ -214,5 +257,29 @@ public record Contract(
             }
         }
         return false;
+    }
+
+    /** Se o caminho depois da primeira coleta começa pelas casas da ida, ao contrário, até a partida. */
+    private static boolean retracesSteps(RunResult result) {
+        List<Position> out = new ArrayList<>();
+        List<Position> back = new ArrayList<>();
+        boolean picked = false;
+        for (var frame : result.frames()) {
+            var robot = frame.robots().getFirst();
+            var here = new Position(robot.x(), robot.y());
+            List<Position> path = picked ? back : out;
+            if (path.isEmpty() || !path.getLast().equals(here)) path.add(here);
+            if (!picked && frame.events().stream().anyMatch(e -> e.type() == RunResult.EventType.PICK)) {
+                picked = true;
+                back.add(here);
+            }
+        }
+        return picked && back.size() >= out.size() && back.subList(0, out.size()).equals(out.reversed());
+    }
+
+    private static boolean deliversInArrivalOrder(RunResult result, Scenario scenario) {
+        var delivered = result.frames().stream().flatMap(f -> f.events().stream())
+                .filter(e -> e.type() == RunResult.EventType.DELIVER).map(RunResult.Event::detail).toList();
+        return delivered.equals(scenario.orders().stream().map(Scenario.Order::item).toList());
     }
 }

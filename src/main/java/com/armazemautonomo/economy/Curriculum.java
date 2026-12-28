@@ -1,6 +1,8 @@
 package com.armazemautonomo.economy;
 
 import com.armazemautonomo.economy.Contract.Arrival;
+import com.armazemautonomo.economy.Contract.Checks;
+import com.armazemautonomo.economy.Contract.Rule;
 import com.armazemautonomo.lang.Vocabulary;
 import com.armazemautonomo.sim.Scenario;
 
@@ -43,7 +45,8 @@ public final class Curriculum {
             new Chapter(5, "Organizar código", "Organizador", "c26", "c31"),
             new Chapter(6, "Encontrar erros", "Detetive", "c32", "c36"),
             new Chapter(7, "Trabalhar com dados", "Inventarista", "c37", "c43"),
-            new Chapter(8, "Coordenar robôs", "Coordenador", "c44", "c49"));
+            new Chapter(8, "Coordenar robôs", "Coordenador", "c44", "c49"),
+            new Chapter(9, "Construir algoritmos", "Analista", "c50", "c55"));
 
     /** Contratos que começam com um código com defeito: o código inicial é o que o jogador conserta. */
     private static final Set<String> BROKEN = Set.of("c32", "c33", "c34", "c35", "c36");
@@ -169,7 +172,8 @@ public final class Curriculum {
                         "Com números, + soma. Com dois textos, + junta as partes. Confira os dois resultados no console."),
                 "print(\"caixa\")\nprint(2)\nprint(4 + 1)\nprint(\"4\" + \"1\")", List.of("print"),
                 "Nas duas últimas linhas do exemplo, troque o 4 por 2.",
-                "print(\"caixa\")\nprint(2)\n", 5, bancada, List.of(), 20, Scenario.Rules.NORMAL);
+                "print(\"caixa\")\nprint(2)\n", 5, bancada, List.of(), 20, Scenario.Rules.NORMAL,
+                Checks.console("caixa", "2", "3", "21"));
 
         add("c09", "Saldo da carga",
                 "Mostre no console a carga inicial, a carga após pegar e a carga após entregar. Esperamos 0, 1 e 0.",
@@ -178,7 +182,8 @@ public final class Curriculum {
                         "A variável não muda sozinha. Some 1 após pick() e subtraia 1 após drop() com carga = carga - 1."),
                 "let carga = 0\nprint(carga)\nmove(east)\npick()\ncarga = carga + 1\nprint(carga)", List.of(),
                 "Depois da coleta, avance uma casa até a doca. Entregue antes de diminuir a carga e imprimir de novo.",
-                "let carga = 0\nprint(carga)\n", 5, bancada, List.of(new Arrival("caixa", 0)), 24, Scenario.Rules.NORMAL);
+                "let carga = 0\nprint(carga)\n", 5, bancada, List.of(new Arrival("caixa", 0)), 24, Scenario.Rules.NORMAL,
+                Checks.console("0", "1", "0").with(Rule.PRINTS_FOLLOW_CARGO));
 
         add("c10", "Caixas por lote",
                 "Há 3 lotes de 4 caixas. Imprima o total de caixas e depois quantas viagens de 2 caixas seriam necessárias.",
@@ -187,7 +192,8 @@ public final class Curriculum {
                         "Use / para dividir o total pela capacidade de uma viagem. Aqui a divisão é exata. Faça só as contas no console."),
                 "let total = 2 * 4\nprint(total)\nprint(total / 2)", List.of(),
                 "O exemplo usa dois lotes. Ajuste para três e confira se aparecem 12 e 6.",
-                "let lotes = 3\nlet por_lote = 4\n", 5, bancada, List.of(), 20, Scenario.Rules.NORMAL);
+                "let lotes = 3\nlet por_lote = 4\n", 5, bancada, List.of(), 20, Scenario.Rules.NORMAL,
+                Checks.console("12", "6"));
 
         add("c11", "Fechamento",
                 "Faça duas entregas. Cada uma rende 5 e custa 2. Imprima o saldo acumulado após cada entrega.",
@@ -197,7 +203,8 @@ public final class Curriculum {
                 "// Planeje a rota antes de escrever.\n// Confira o saldo depois de cada entrega.", List.of(),
                 "Na primeira ida ande uma casa para a direita. Volte duas para a doca. Os saldos devem ser 3 e 6.",
                 "let saldo = 0\nlet ganho = 5\nlet custo = 2\n", 10,
-                List.of("#####", "#DRa#", "#####"), dupla, 36, Scenario.Rules.NORMAL);
+                List.of("#####", "#DRa#", "#####"), dupla, 36, Scenario.Rules.NORMAL,
+                Checks.console("3", "6").with(Rule.PRINTS_FOLLOW_DELIVERIES));
 
         // Capítulo 3 · Tomar decisões. Cada contrato tem vários mapas: o mesmo código precisa resolver todos.
         add("c12", "Tem passagem?",
@@ -209,7 +216,8 @@ public final class Curriculum {
                 "Uma linha resolve: imprima can_move(east).",
                 "", 10,
                 List.of("#####", "#R.D#", "#####"), List.of(), 20, Scenario.Rules.NORMAL,
-                List.of(new Contract.Case(List.of("#####", "#R#D#", "#####"), List.of(), null, List.of("false"))));
+                List.of(new Contract.Case(List.of("#####", "#R#D#", "#####"), List.of(), null, List.of("false"))),
+                Checks.console("true"));
 
         var caixaNaMao = new Scenario.Rules("caixa", false);
         add("c13", "Posso avançar?",
@@ -309,7 +317,8 @@ public final class Curriculum {
                 List.of("while", "do"),
                 "Troque o 3 do exemplo por 4. Depois do while, faça drop() e print(passos). O console deve mostrar 4.",
                 "let passos = 0\n", 10,
-                List.of("#######", "#....a#", "#R...D#", "#######"), List.of(new Arrival("caixa", 0)), 12, caixaNaMao);
+                List.of("#######", "#....a#", "#R...D#", "#######"), List.of(new Arrival("caixa", 0)), 12, caixaNaMao,
+                Checks.console("4"));
 
         add("c20", "Rota circular",
                 "Entregue 8 caixas. Copiar e colar 8 vezes não é o caminho!",
@@ -399,7 +408,8 @@ public final class Curriculum {
                 List.of("########", "#DR.a.b#", "########"), List.of(new Arrival("caixa", 0), new Arrival("chip", 0)),
                 40, Scenario.Rules.NORMAL,
                 List.of(new Contract.Case(List.of("###########", "#DR...a..b#", "###########"),
-                        List.of(new Arrival("chip", 0), new Arrival("caixa", 0)), null, List.of("13"))));
+                        List.of(new Arrival("chip", 0), new Arrival("caixa", 0)), null, List.of("13"))),
+                Checks.console("8"));
 
         add("c24", "Saída de emergência",
                 "Leve a caixa até a doca do outro lado da parede. Procure a passagem andando para a direita. No segundo mapa não há passagem: desista antes do tick 10.",
@@ -536,7 +546,8 @@ public final class Curriculum {
                 10,
                 List.of("########", "#R..a.D#", "########"), List.of(), 10, Scenario.Rules.NORMAL,
                 List.of(new Contract.Case(List.of("#########", "#D..a..R#", "#########"), List.of(), null, List.of("3", "3")),
-                        new Contract.Case(List.of("#####", "#.a.#", "#.R.#", "#D..#", "#####"), List.of(), null, List.of("0", "1"))));
+                        new Contract.Case(List.of("#####", "#.a.#", "#.R.#", "#D..#", "#####"), List.of(), null, List.of("0", "1"))),
+                Checks.console("3", "2"));
 
         var escopo = List.of("###########", "#DR.a.b.c.#", "###########");
         add("c30", "Dentro e fora",
@@ -560,7 +571,8 @@ public final class Curriculum {
                 escopo, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0)),
                 70, Scenario.Rules.NORMAL,
                 List.of(new Contract.Case(escopo, List.of(new Arrival("tela", 0), new Arrival("caixa", 0), new Arrival("chip", 0)),
-                        null, List.of("13", "6", "10", "3"))));
+                        null, List.of("13", "6", "10", "3"))),
+                Checks.console("5", "10", "14", "3"));
 
         add("c31", "Central de rotas",
                 "Atenda quatro produtos em dois galpões, com estantes e doca em lugares diferentes. Organize o código em funções.",
@@ -785,7 +797,8 @@ public final class Curriculum {
                 "let estantes = [2, 4, 6]\n",
                 10,
                 List.of("#########", "#Ra..ba.#", "#D......#", "#########"),
-                List.of(new Arrival("chip", 0)), 30, Scenario.Rules.NORMAL);
+                List.of(new Arrival("chip", 0)), 30, Scenario.Rules.NORMAL,
+                Checks.console("2", "5", "6"));
 
         var inventario = List.of("##########",
                 "#.a.a.a.a#",
@@ -830,7 +843,8 @@ public final class Curriculum {
                 fila, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0)),
                 80, Scenario.Rules.NORMAL,
                 List.of(new Contract.Case(fila, List.of(new Arrival("chip", 0), new Arrival("chip", 0), new Arrival("tela", 0)),
-                        null, List.of("chip", "chip", "tela"))));
+                        null, List.of("chip", "chip", "tela"))),
+                Checks.console("caixa", "chip", "caixa"));
 
         var cacamba = new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50);
         var lote = List.of("########", "#DR..a.#", "########");
@@ -851,7 +865,8 @@ public final class Curriculum {
                         new Arrival("caixa", 0), new Arrival("caixa", 0)),
                 60, cacamba,
                 List.of(new Contract.Case(lote, List.of(new Arrival("caixa", 0), new Arrival("caixa", 0),
-                        new Arrival("caixa", 0), new Arrival("caixa", 0)), null, null)));
+                        new Arrival("caixa", 0), new Arrival("caixa", 0)), null, null)),
+                Checks.rules(Rule.NO_LEFTOVER));
 
         add("c42", "Separar produtos",
                 "Monte uma lista só com os pedidos de chip e imprima a lista. Não precisa entregar nada.",
@@ -872,7 +887,8 @@ public final class Curriculum {
                 10,
                 fila, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
                 10, Scenario.Rules.NORMAL,
-                List.of(new Contract.Case(fila, List.of(new Arrival("caixa", 0), new Arrival("tela", 0)), null, List.of("[]"))));
+                List.of(new Contract.Case(fila, List.of(new Arrival("caixa", 0), new Arrival("tela", 0)), null, List.of("[]"))),
+                Checks.console("[\"chip\", \"chip\"]").with(Rule.CONSOLE_ONLY));
 
         add("c43", "Carga exata",
                 "Atenda todos os pedidos em lotes de até 3 itens. Releia a fila depois de cada entrega e volte sem sobras.",
@@ -895,7 +911,8 @@ public final class Curriculum {
                         new Arrival("tela", 0), new Arrival("chip", 0), new Arrival("caixa", 0)),
                 120, cacamba,
                 List.of(new Contract.Case(fila, List.of(new Arrival("chip", 0), new Arrival("chip", 0), new Arrival("tela", 0),
-                        new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)), null, null)));
+                        new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0)), null, null)),
+                Checks.rules(Rule.NO_LEFTOVER));
 
         // Capítulo 8 · Coordenar robôs. Os robôs agem no mesmo tick: dividem o chão e a fila de pedidos.
         add("c44", "Duas cabines",
@@ -917,7 +934,8 @@ public final class Curriculum {
                         "#D...b..R#",
                         "#........#",
                         "##########"),
-                List.of(new Arrival("caixa", 0), new Arrival("chip", 0)), 30, Scenario.Rules.NORMAL);
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0)), 30, Scenario.Rules.NORMAL,
+                Checks.rules(Rule.EVERY_ROBOT_DELIVERS));
 
         add("c45", "Uma equipe",
                 "Escreva a função de viagem uma vez só, na aba Comum. Cada robô imprime o seu número uma vez e entrega só o seu produto.",
@@ -944,13 +962,12 @@ public final class Curriculum {
                         "##########"),
                 List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("chip", 15), new Arrival("caixa", 20),
                         new Arrival("caixa", 35), new Arrival("chip", 40)),
-                80, Scenario.Rules.NORMAL);
+                80, Scenario.Rules.NORMAL,
+                Checks.rules(Rule.RUN_TO_END, Rule.EVERY_ROBOT_DELIVERS, Rule.ONE_PRODUCT_EACH, Rule.PRINTS_OWN_ID));
 
         add("c46", "Distribuir cartas",
                 "Três robôs, quatro produtos e o mesmo código para todos. Cada um monta a sua lista de produtos.",
                 List.of("Distribua os quatro produtos no papel. Use print(meus) depois do laço e confira a lista de cada robô.",
-                        "pop(lista) tira o último valor da lista e devolve: "
-                                + "é o contrário de push.",
                         "Divida os produtos como quem distribui cartas: o 1º vai para o robô 0, o 2º para o 1, o 3º para o 2 "
                                 + "e o 4º volta para o robô 0. A variável vez diz de quem é a vez; quando passa do último "
                                 + "robô, volta a 0. Cada robô guarda só os produtos da sua vez.",
@@ -968,7 +985,7 @@ public final class Curriculum {
                             vez = 0
                           end
                         end""",
-                List.of("pop"),
+                List.of(),
                 "Escreva tudo na aba Comum. Uma função que procura o primeiro pedido da sua lista ajuda: um for dentro "
                         + "de outro for.",
                 "",
@@ -1042,7 +1059,8 @@ public final class Curriculum {
                 110,
                 disputa, List.of(new Arrival("caixa", 0)), 55, Scenario.Rules.NORMAL,
                 List.of(new Contract.Case(disputa, List.of(new Arrival("caixa", 0), new Arrival("caixa", 6),
-                        new Arrival("caixa", 24), new Arrival("caixa", 30)), null, null)));
+                        new Arrival("caixa", 24), new Arrival("caixa", 30)), null, null)),
+                Checks.rules(Rule.EVERY_ROBOT_DELIVERS_IF_ENOUGH, Rule.NO_EXTRA_PICKS).lending("despacho"));
 
         var picoPedidos = List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0),
                 new Arrival("tela", 10), new Arrival("caixa", 12), new Arrival("chip", 14),
@@ -1079,10 +1097,164 @@ public final class Curriculum {
                         "#.............#",
                         "#.............#",
                         "#..c...a...b..#",
-                        "###############"), picoPedidos, null, null)));
+                        "###############"), picoPedidos, null, null)),
+                Checks.rules(Rule.EVERY_ROBOT_DELIVERS, Rule.EVERY_DOCK_USED).lending("despacho"));
+
+        // Capítulo 9 · Construir algoritmos. O mesmo conjunto de pedidos pode ser pesquisado ou organizado de vários jeitos.
+        var pecas = List.of("###########", "#DR.a.b.c.#", "###########");
+        add("c50", "Procurar uma peça",
+                "Escreva uma função que procura um item numa lista e devolve o índice da primeira vez que ele aparece, ou nil se faltar. Imprima o resultado de procurar chip em orders(). Não precisa entregar nada.",
+                List.of("Em que momento dá para ter certeza de que um item não está na lista?",
+                        "Busca linear é ler um por um, do começo, até achar. É o que você faz ao procurar um nome numa lista fora de ordem.",
+                        "return encerra a função na hora, mesmo no meio de um laço. Achou, devolve o índice. Se o laço terminou sem achar, o item não está lá: devolva nil.",
+                        "O índice importa, então percorra as posições, de 0 até len(lista), em vez dos itens. Uma lista vazia também precisa funcionar."),
+                """
+                        fn tem(lista, alvo)
+                          for item in lista do
+                            if item == alvo then return true end
+                          end
+                          return false
+                        end
+                        print(tem(["azul", "verde"], "verde"))""",
+                List.of(),
+                "Use for i in 0..len(lista) e compare lista[i] com o alvo. O return nil fica depois do end do for, não dentro dele.",
+                "",
+                50,
+                pecas, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("chip", 0)),
+                10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(pecas, List.of(new Arrival("chip", 0), new Arrival("caixa", 0)), null, List.of("0")),
+                        new Contract.Case(pecas, List.of(new Arrival("caixa", 0), new Arrival("tela", 0)), null, List.of("nil")),
+                        new Contract.Case(pecas, List.of(), null, List.of("nil"))),
+                Checks.console("1").with(Rule.CONSOLE_ONLY));
+
+        add("c51", "Mais perto",
+                "Descubra qual pedido da fila tem a estante mais perto do robô. Imprima a posição dele na fila e, depois, a distância. Em caso de empate, vale o primeiro. Não precisa entregar nada.",
+                List.of("Nas distâncias 7, 3, 3 e 8, qual posição ganha? O que o seu código faz quando encontra o segundo 3?",
+                        "Para achar o menor valor, guarde o melhor visto até agora e compare cada novo valor com ele. Se o novo for menor, ele passa a ser o melhor.",
+                        "Guarde duas coisas: a menor distância e a posição em que ela apareceu. Comece com o primeiro da fila, não com zero: nenhuma distância seria menor que zero.",
+                        "Tudo fica no mesmo corredor. A distância é a diferença entre as colunas, sempre positiva, como no contrato 29."),
+                """
+                        let notas = [4, 9, 6]
+                        let maior = notas[0]
+                        for n in notas do
+                          if n > maior then
+                            maior = n
+                          end
+                        end
+                        print(maior)""",
+                List.of(),
+                "Troque a posição só quando a distância nova for menor (<). Com <=, o último empate ganha.",
+                "",
+                60,
+                List.of("##################", "#d....c..RD.b...a#", "##################"),
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("bateria", 0)),
+                10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("##############", "#.aR.D.c....b#", "##############"),
+                                List.of(new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("caixa", 0)), null, List.of("2", "1")),
+                        new Contract.Case(List.of("##############", "#.aR.D.c....b#", "##############"),
+                                List.of(new Arrival("tela", 0)), null, List.of("0", "4"))),
+                Checks.console("1", "3").with(Rule.CONSOLE_ONLY));
+
+        add("c52", "Rota ordenada",
+                "Monte uma lista com a coluna da estante de cada pedido, na ordem da fila. Ordene da menor para a maior e imprima a lista uma vez. Não precisa entregar nada.",
+                List.of("Com [6, 2, 6, 4], como fica a lista depois da primeira troca? E depois da segunda?",
+                        "Ordenar por seleção é repetir o que você já fez: ache o menor valor e troque-o com o primeiro. Depois repita no trecho que falta, a partir da segunda posição.",
+                        "Trocar dois valores pede uma variável extra. Sem ela, o primeiro valor se perde quando você escreve por cima dele.",
+                        "Valores repetidos continuam repetidos: a lista ordenada tem o mesmo tamanho da original."),
+                """
+                        let xs = [8, 5]
+                        let guardado = xs[0]
+                        xs[0] = xs[1]
+                        xs[1] = guardado
+                        print(xs)""",
+                List.of(),
+                "São dois laços, um dentro do outro. O de fora diz qual posição preencher (i). O de dentro procura a posição do menor valor entre i e o fim.",
+                "",
+                80,
+                List.of("#########", "#.b.c.a.#", "#RD.....#", "#########"),
+                List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0), new Arrival("tela", 0)),
+                10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("#########", "#c.b.a.d#", "#RD.....#", "#########"),
+                        List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("bateria", 0),
+                                new Arrival("chip", 0), new Arrival("tela", 0)), null, List.of("[1, 3, 3, 5, 7]"))),
+                Checks.console("[2, 4, 6, 6]").with(Rule.CONSOLE_ONLY));
+
+        add("c53", "Desfazer a rota",
+                "Suba até a caixa anotando cada passo. Depois de pegar, desfaça o caminho casa por casa até a partida e entregue na doca ao lado.",
+                List.of("Se a ida foi leste, leste e norte, qual é o primeiro passo da volta?",
+                        "Uma pilha é uma lista em que se mexe só no fim, como uma pilha de pratos: o último que entra é o primeiro que sai. push põe no fim.",
+                        "pop(lista) tira o último valor da lista e devolve. É o contrário de push.",
+                        "A cada passo da ida, guarde a direção de volta, que é a oposta. Na volta, cada pop entrega o próximo passo, já na ordem inversa.",
+                        "Suba sempre que der e, quando não der, vá para a direita. Os mapas têm desvios: na volta, confie na pilha."),
+                """
+                        let pilha = []
+                        push(pilha, "prato azul")
+                        push(pilha, "prato verde")
+                        print(pop(pilha))
+                        print(len(pilha))""",
+                List.of("pop"),
+                "Enquanto não chegar à estante: se can_move(north), suba e guarde south; senão, vá para east e guarde west. Na volta, repita move(pop(pilha)) enquanto len(pilha) > 0.",
+                "",
+                90,
+                List.of("#######", "####a.#", "#DR...#", "#######"),
+                List.of(new Arrival("caixa", 0)), 30, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("##########", "#####..a.#", "###....###", "#DR.....##", "##########"),
+                        List.of(new Arrival("caixa", 0)), null, null)),
+                Checks.rules(Rule.RETRACES_STEPS));
+
+        var chegada = List.of("#############", "#DR.c..b..a.#", "#############");
+        add("c54", "Ordem de chegada",
+                "Atenda os pedidos na ordem em que chegaram, guardando-os numa fila sua. Alguns chegam enquanto o robô está no meio de uma viagem.",
+                List.of("Se um pedido chega enquanto o robô atende o primeiro, em que lugar da fila ele entra?",
+                        "Numa fila, o primeiro que entra é o primeiro que sai, como no caixa do mercado. push põe no fim, como na pilha. O que muda é o lado de onde se tira.",
+                        "remove(lista, i) tira o item da posição i e devolve. remove(fila, 0) atende quem chegou primeiro, e os outros andam uma posição.",
+                        "order(0) já faria isso com os pedidos. Construir a sua fila é o treino: no próximo capítulo ela vai guardar casas do mapa, e aí não haverá order(0)."),
+                """
+                        let fila = ["ana", "bia"]
+                        push(fila, "caio")
+                        print(remove(fila, 0))
+                        print(fila)""",
+                List.of("remove"),
+                "Quando a sua fila esvaziar, copie os pedidos de orders() com push. Se ela continuar vazia, wait(). Senão, atenda remove(fila, 0). Quem chegar no meio entra na próxima cópia.",
+                "",
+                100,
+                chegada, List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("tela", 5)),
+                110, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(chegada, List.of(new Arrival("chip", 3), new Arrival("caixa", 8),
+                        new Arrival("tela", 10), new Arrival("chip", 60)), null, null)),
+                Checks.rules(Rule.ARRIVAL_ORDER));
+
+        var cacambaCheia = new Scenario.Rules(null, false, false, 0, 0, 3, 50, 50);
+        add("c55", "Dois despachos",
+                "Três pedidos, uma viagem só. Compare duas rotas que saem da doca, passam pelas três estantes e voltam à doca: por ordem de chegada e sempre pela estante mais próxima. Imprima a sequência e os passos da primeira, depois a sequência e os passos da segunda. No fim, entregue tudo.",
+                List.of("As duas rotas passam pelas mesmas estantes. Quando dá para terem o mesmo total de passos?",
+                        "Chefão do capítulo: nenhum comando novo. Combine a busca do menor, a fila e uma função que soma os passos de uma sequência.",
+                        "São quatro linhas no console: a lista da rota por chegada, os passos dela, a lista da rota pela mais próxima e os passos dela. Os passos são calculados, sem andar.",
+                        "Mais próxima quer dizer mais perto de onde o robô estaria naquele ponto da rota. Comece em dock_x() e, a cada escolha, passe para a coluna da estante escolhida.",
+                        "As rotas empatam quando percorrem o mesmo trecho do corredor em ordens diferentes. E escolher sempre a mais próxima nem sempre ganha: confira o terceiro mapa.",
+                        "Desafio extra: ache uma fila em que mudar a ordem não muda o total, mas muda a espera do primeiro cliente."),
+                """
+                        let resta = ["caixa", "chip", "tela"]
+                        let rota = []
+                        push(rota, remove(resta, 1))
+                        print(rota)
+                        print(resta)""",
+                List.of(),
+                "Escreva passos(rota): comece em dock_x(), some a distância até cada estante e, no fim, a volta à doca. Para a segunda rota, copie os pedidos para uma lista e retire dela, um a um, o mais próximo da coluna atual.",
+                "",
+                140,
+                List.of("###############", "#..a..RD.b..c.#", "###############"),
+                List.of(new Arrival("tela", 0), new Arrival("caixa", 0), new Arrival("chip", 0)), 60, cacambaCheia,
+                List.of(new Contract.Case(List.of("##############", "#RD..b..a..c.#", "##############"),
+                                List.of(new Arrival("tela", 0), new Arrival("caixa", 0), new Arrival("chip", 0)), null,
+                                List.of("[\"tela\", \"caixa\", \"chip\"]", "18", "[\"chip\", \"caixa\", \"tela\"]", "18")),
+                        new Contract.Case(List.of("#############", "#.aRDb....c.#", "#############"),
+                                List.of(new Arrival("chip", 0), new Arrival("tela", 0), new Arrival("caixa", 0)), null,
+                                List.of("[\"chip\", \"tela\", \"caixa\"]", "16", "[\"chip\", \"caixa\", \"tela\"]", "18"))),
+                Checks.console("[\"tela\", \"caixa\", \"chip\"]", "22", "[\"chip\", \"tela\", \"caixa\"]", "18"));
 
         // Provisório: é a busca em largura do capítulo 10, que vai substituí-lo.
-        add("c50", "Caminho mais curto",
+        add("c56", "Caminho mais curto",
                 "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
                 List.of("Desenhe as casas vizinhas da doca. Compare com a fila impressa. Por que uma parede fica de fora?",
                         "A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
@@ -1090,7 +1262,7 @@ public final class Curriculum {
                         "wall(x, y) diz se a casa é parede; width() e height() dão o tamanho do galpão. Guarde uma distância "
                                 + "por casa numa lista só: numere as casas linha por linha, e a casa (x, y) fica na posição "
                                 + "y * width() + x.",
-                        "remove(lista, i) tira o item i e devolve: remove(fila, 0) atende o primeiro da fila. Cálculos "
+                        "As casas a visitar esperam numa fila: push põe no fim e remove(fila, 0) tira a primeira. Cálculos "
                                 + "grandes cabem num tick: as operações que o robô não usa acumulam, até 100 mil."),
                 """
                         let fila = [[dock_x(), dock_y()]]
@@ -1103,7 +1275,7 @@ public final class Curriculum {
                           end
                         end
                         print(fila)""",
-                List.of("remove", "wall", "width", "height"),
+                List.of("wall", "width", "height"),
                 "Comece com width() * height() valores iguais a -1 (casa ainda não visitada). Marque o alvo com 0. Enquanto houver casas na fila, retire a primeira. Para cada vizinha livre ainda com -1, registre a distância da casa atual mais 1 antes de colocá-la na fila.",
                 "",
                 150,
@@ -1124,14 +1296,27 @@ public final class Curriculum {
     private static void add(String id, String title, String goal, List<String> lesson, String example, List<String> unlocks,
                             String hint, String starter, long reward, List<String> plan, List<Arrival> orders,
                             int maxTicks, Scenario.Rules rules) {
-        add(id, title, goal, lesson, example, unlocks, hint, starter, reward, plan, orders, maxTicks, rules, List.of());
+        add(id, title, goal, lesson, example, unlocks, hint, starter, reward, plan, orders, maxTicks, rules, List.of(), Checks.NONE);
+    }
+
+    private static void add(String id, String title, String goal, List<String> lesson, String example, List<String> unlocks,
+                            String hint, String starter, long reward, List<String> plan, List<Arrival> orders,
+                            int maxTicks, Scenario.Rules rules, Checks checks) {
+        add(id, title, goal, lesson, example, unlocks, hint, starter, reward, plan, orders, maxTicks, rules, List.of(), checks);
     }
 
     private static void add(String id, String title, String goal, List<String> lesson, String example, List<String> unlocks,
                             String hint, String starter, long reward, List<String> plan, List<Arrival> orders,
                             int maxTicks, Scenario.Rules rules, List<Contract.Case> extraCases) {
+        add(id, title, goal, lesson, example, unlocks, hint, starter, reward, plan, orders, maxTicks, rules, extraCases, Checks.NONE);
+    }
+
+    private static void add(String id, String title, String goal, List<String> lesson, String example, List<String> unlocks,
+                            String hint, String starter, long reward, List<String> plan, List<Arrival> orders,
+                            int maxTicks, Scenario.Rules rules, List<Contract.Case> extraCases,
+                            Checks checks) {
         Contract c = new Contract(id, CONTRACTS.size() + 1, title, goal, lesson, example.strip(), unlocks, hint,
-                starter, reward, plan, orders, maxTicks, rules, extraCases);
+                starter, reward, plan, orders, maxTicks, rules, extraCases, checks);
         CONTRACTS.put(id, c);
         for (String word : unlocks) {
             if (TAUGHT_BY.putIfAbsent(word, c) != null) {
@@ -1174,7 +1359,12 @@ public final class Curriculum {
 
     /** Palavras e funções liberadas: as dos contratos concluídos e as do contrato atual. */
     public static Set<String> learned(Set<String> completed) {
-        Set<String> learned = new HashSet<>();
+        return learned(completed, Set.of());
+    }
+
+    /** Como {@link #learned(Set)}, mais as palavras que o jogador já usava quando mudaram de contrato. */
+    public static Set<String> learned(Set<String> completed, Set<String> kept) {
+        Set<String> learned = new HashSet<>(kept);
         for (Contract c : CONTRACTS.values()) {
             if (completed.contains(c.id())) {
                 learned.addAll(c.unlocks());
@@ -1190,7 +1380,11 @@ public final class Curriculum {
 
     /** Mensagem para o que ainda não foi ensinado; nulo se já pode usar (ou se não é controlado aqui). */
     public static Function<String, String> refusal(Set<String> completed) {
-        Set<String> learned = learned(completed);
+        return refusal(completed, Set.of());
+    }
+
+    public static Function<String, String> refusal(Set<String> completed, Set<String> kept) {
+        Set<String> learned = learned(completed, kept);
         return word -> {
             Contract teacher = TAUGHT_BY.get(word);
             if (teacher == null || learned.contains(word)) {
@@ -1202,8 +1396,11 @@ public final class Curriculum {
     }
 
     public static Vocabulary vocabulary(Set<String> completed) {
-        Function<String, String> refusal = refusal(completed);
-        return refusal::apply;
+        return vocabulary(completed, Set.of());
+    }
+
+    public static Vocabulary vocabulary(Set<String> completed, Set<String> kept) {
+        return refusal(completed, kept)::apply;
     }
 
     /** Tudo que a trilha ensina, na ordem (o cliente usa para montar o manual). */

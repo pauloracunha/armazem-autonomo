@@ -149,6 +149,13 @@ public class Player {
     @Column(name = "contract_id", nullable = false, length = 20)
     private Set<String> contracts = new HashSet<>();
 
+    /** Palavras que o jogador já usava quando a trilha as passou para um contrato mais adiante. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "player_kept_words", joinColumns = @JoinColumn(name = "player_id"))
+    @Column(name = "word", nullable = false, length = 20)
+    private Set<String> keptWords = new HashSet<>();
+
     protected Player() {
     }
 
@@ -367,6 +374,10 @@ public class Player {
 
     public Set<String> getUpgrades() {
         return Set.copyOf(upgrades);
+    }
+
+    public Set<String> getKeptWords() {
+        return Set.copyOf(keptWords);
     }
 
     public Set<String> getContracts() {
