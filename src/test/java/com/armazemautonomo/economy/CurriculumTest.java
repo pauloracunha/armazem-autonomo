@@ -166,32 +166,98 @@ public class CurriculumTest {
             end
             """;
 
-    static final String MEU_PEDIDO = """
-            fn meu_pedido(a, b)
-              let i = 0
-              while i < order_count() do
-                if order(i) == a or order(i) == b then return order(i) end
-                i = i + 1
+    /** c45: cada robô atende um produto, escolhido pelo número dele. */
+    static final String EQUIPE = """
+            print(robot_id())
+            let meu = "chip"
+            if robot_id() == 0 then meu = "caixa" end
+            fn pedido_meu()
+              for item in orders() do
+                if item == meu then return true end
+              end
+              return false
+            end
+            while true do
+              if pedido_meu() then
+                ir(shelf_x(meu), shelf_y(meu))
+                pick()
+                ir(dock_x(), dock_y())
+                drop()
+              else
+                wait()
+              end
+            end
+            """;
+
+    /** Reserva o primeiro pedido sem dono e devolve o item dele, ou nil. */
+    static final String RESERVAR = """
+            fn reservar()
+              for i in 0..order_count() do
+                if not claimed(i) and claim(i) then return order(i) end
               end
               return nil
             end
             """;
 
-    static String atender(String a, String b) {
-        return """
-                while true do
-                  let item = meu_pedido("%s", "%s")
-                  if item == nil then
-                    wait()
-                  else
-                    ir(shelf_x(item), shelf_y(item))
-                    pick()
-                    ir(dock_x(), dock_y())
-                    drop()
-                  end
-                end
-                """.formatted(a, b);
-    }
+    static final String RESERVA = RESERVAR + """
+            let casa_x = dock_x()
+            let casa_y = dock_y()
+            while true do
+              let item = reservar()
+              if item == nil then
+                wait()
+              else
+                ir(shelf_x(item), shelf_y(item))
+                pick()
+                ir(casa_x, casa_y)
+                drop()
+              end
+            end
+            """;
+
+    /** c49: reserva + desvio com can_move; o robô 0 só espera, o 1 desvia e o 2 espera antes de desviar. */
+    static final String PICO = RESERVAR + """
+            fn desviar(d)
+              if d == east or d == west then
+                if can_move(north) then move(north)
+                elif can_move(south) then move(south)
+                else wait() end
+              else
+                if can_move(east) then move(east)
+                elif can_move(west) then move(west)
+                else wait() end
+              end
+            end
+            fn passo(d)
+              if can_move(d) and move(d) then return true end
+              // esperas diferentes: se dois desviarem juntos, continuam frente a frente
+              if robot_id() != 1 then wait() end
+              if robot_id() != 0 and not can_move(d) then desviar(d) end
+              return false
+            end
+            fn ir(tx, ty)
+              while x() != tx or y() != ty do
+                if x() < tx then passo(east)
+                elif x() > tx then passo(west)
+                elif y() < ty then passo(south)
+                else passo(north) end
+              end
+            end
+            let casa_x = x()
+            let casa_y = y()
+            while true do
+              let item = reservar()
+              if item == nil then
+                // sem pedido, volta para a partida: parado na doca, fecharia a entrega dos outros
+                if x() == casa_x and y() == casa_y then wait() else ir(casa_x, casa_y) end
+              else
+                ir(shelf_x(item), shelf_y(item))
+                pick()
+                ir(dock_x(), dock_y())
+                drop()
+              end
+            end
+            """;
 
     /** Solução de referência de cada contrato: comum + scripts por robô. */
     static Stream<Arguments> solucoes() {
@@ -414,8 +480,13 @@ public class CurriculumTest {
                 Arguments.of("c34", "", List.of(starter("c34").replace("proximo = passos + 1", "passos = passos + 1"))),
                 Arguments.of("c35", "", List.of(starter("c35").replace("while entregas < 3 do\n", "while entregas < 3 do\nitem = order(0)\n"))),
                 Arguments.of("c36", "", List.of(starter("c36").replace("  let item = order(0)\n", "  while order_count() == 0 do wait() end\n  let item = order(0)\n"))),
-                Arguments.of("c44", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip"), atender("tela", "bateria"))),
-                Arguments.of("c45", TRANSITO.formatted("""
+                Arguments.of("c44", "", List.of(
+                        rep("move(east)", 3) + "pick()\n" + rep("move(east)", 4) + "drop()",
+                        rep("move(west)", 3) + "pick()\n" + rep("move(west)", 4) + "drop()")),
+                Arguments.of("c45", IR_C11 + EQUIPE, List.of("", "")),
+                Arguments.of("c48", IR_C11 + RESERVA, List.of("", "")),
+                Arguments.of("c49", PICO, List.of("", "", "")),
+                Arguments.of("c47", TRANSITO.formatted("""
                         if robot_id() == 0 then
                             wait()
                           elif not move(north) then
@@ -493,7 +564,7 @@ public class CurriculumTest {
                           end
                         end
                         """, List.of("", "", "")),
-                Arguments.of("c47", "", List.of(BFS_C18 + LOOP_C10.formatted("""
+                Arguments.of("c50", "", List.of(BFS_C18 + LOOP_C10.formatted("""
                         ir(shelf_x(item), shelf_y(item))
                         pick()
                         ir(dock_x(), dock_y())
@@ -580,7 +651,7 @@ public class CurriculumTest {
 
     @Test
     void andarNaDirecaoDoAlvoPrendeORoboNoLabirinto() {
-        RunResult result = play("c47", "", List.of(DESVIO));
+        RunResult result = play("c50", "", List.of(DESVIO));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -613,7 +684,7 @@ public class CurriculumTest {
 
     @Test
     void semPrioridadeOsRobosTravam() {
-        RunResult result = play("c45", TRANSITO.formatted("wait()"), List.of("", ""));
+        RunResult result = play("c47", TRANSITO.formatted("wait()"), List.of("", ""));
         assertThat(result.delivered()).isLessThan(result.totalOrders());
     }
 
@@ -652,8 +723,8 @@ public class CurriculumTest {
         Set<String> done = before(id);
         Scenario scenario = contract.scenario(caseIndex);
         FleetProgram fleet = FleetProgram.compile(common, robots, scenario.floor().robotStarts().size(),
-                Simulation.natives(Set.of(), Curriculum.refusal(done)), Curriculum.vocabulary(done));
-        return Simulation.run(scenario, fleet, SimulationLimits.DEFAULT, Set.of());
+                Simulation.natives(contract.modules(), Curriculum.refusal(done)), Curriculum.vocabulary(done));
+        return Simulation.run(scenario, fleet, SimulationLimits.DEFAULT, contract.modules());
     }
 
     /** O primeiro caso que o código não resolve (índice e motivo), ou nulo se resolve todos. */
@@ -842,9 +913,77 @@ public class CurriculumTest {
     }
 
     @Test
-    void umRoboSoNaoDaContaDoContratoDeDupla() {
-        RunResult result = play("c44", IR_C11 + MEU_PEDIDO, List.of(atender("caixa", "chip").replace("meu_pedido(\"caixa\", \"chip\")", "order(0)")));
-        assertThat(result.delivered()).isLessThan(result.totalOrders());
+    void coordenarRobosExigeAEquipeInteira() {
+        // R1 sem código: metade do serviço fica por fazer
+        assertThat(firstFailure("c44", "", List.of(solution("c44").get(1), ""))).isNotNull();
+        // um robô só atende a fila toda
+        String soUm = "if robot_id() == 0 then\n%s\nend\n";
+        String filaToda = LOOP_C10.formatted("""
+                ir(shelf_x(item), shelf_y(item))
+                pick()
+                ir(dock_x(), dock_y())
+                drop()""");
+        assertThat(firstFailure("c45", IR_C11 + "print(robot_id())\n" + soUm.formatted(filaToda), List.of("", "")))
+                .isNotNull();
+        String semNumero = EQUIPE.replace("print(robot_id())", "");
+        assertThat(firstFailure("c45", IR_C11 + semNumero, List.of("", ""))).contains("imprimir");
+    }
+
+    @Test
+    void pedidoDisputadoPrecisaDeReserva() {
+        String tarefa = """
+                ir(shelf_x("caixa"), shelf_y("caixa"))
+                pick()
+                ir(casa_x, casa_y)
+                drop()""";
+        String casa = IR_C11 + "let casa_x = dock_x()\nlet casa_y = dock_y()\n";
+        // sem reserva os dois buscam a mesma caixa
+        String semReserva = casa + LOOP_C10.formatted(tarefa);
+        assertThat(firstFailure("c48", semReserva, List.of("", ""))).startsWith("caso 1").contains("claim");
+        // só o robô 0 trabalha: serve para um pedido, mas não vence a fila do segundo mapa
+        String soUm = casa + "if robot_id() == 0 then\n" + LOOP_C10.formatted(tarefa) + "end\n";
+        assertThat(firstFailure("c48", soUm, List.of("", ""))).startsWith("caso 2");
+        // cada robô olha uma posição fixa da fila: as posições andam quando um pedido sai
+        String porPosicao = casa + """
+                while true do
+                  if order_count() > robot_id() then
+                    %s
+                  else
+                    wait()
+                  end
+                end
+                """.formatted(tarefa);
+        assertThat(firstFailure("c48", porPosicao, List.of("", ""))).startsWith("caso 2");
+    }
+
+    @Test
+    void horaDoPicoPedeReservaTodosOsRobosEAsDuasDocas() {
+        String semReserva = PICO.replace("if not claimed(i) and claim(i) then return order(i) end", "return order(i)");
+        assertThat(firstFailure("c49", semReserva, List.of("", "", ""))).isNotNull();
+        String soUm = PICO.replace("let item = reservar()", "let item = nil\nif robot_id() == 0 then item = reservar() end");
+        assertThat(firstFailure("c49", soUm, List.of("", "", ""))).isNotNull();
+        String umaDoca = PICO.replace("ir(dock_x(), dock_y())", "ir(1, dock_y())");
+        assertThat(firstFailure("c49", umaDoca, List.of("", "", ""))).startsWith("caso 1").contains("docas");
+    }
+
+    @Test
+    void reservaSoEhEmprestadaNoCapituloQueAEnsina() {
+        for (Contract c : Curriculum.all()) {
+            boolean emprestado = c.id().equals("c48") || c.id().equals("c49");
+            assertThat(c.modules()).as(c.id()).isEqualTo(emprestado ? Set.of("despacho") : Set.of());
+        }
+        assertThatThrownBy(() -> play("c50", "", List.of("print(claimed(0))")))
+                .isInstanceOf(CompileException.class).hasMessageContaining("Central de despacho");
+    }
+
+    @Test
+    void quemConcluiuDoisRobosContinuaUsandoRobotCount() {
+        // a V18 concede c44 e c45 a quem fez a aula antiga, que ensinava robot_id e robot_count
+        Set<String> done = before("c44");
+        done.addAll(List.of("c44", "c45"));
+        var natives = Simulation.natives(Set.of(), Curriculum.refusal(done));
+        FleetProgram.compile("print(robot_id()) print(robot_count())", List.of(""), 1, natives, Curriculum.vocabulary(done));
+        assertThat(Curriculum.learned(Set.of("c44", "c45"))).contains("robot_id", "robot_count");
     }
 
     @Test
@@ -869,8 +1008,8 @@ public class CurriculumTest {
             Scenario s = c.scenario();
             if (s.orders().isEmpty()) assertThat(c.expectedOutput()).isNotEmpty();
             int robots = switch (c.id()) {
-                case "c44", "c45" -> 2;
-                case "c46" -> 3;
+                case "c44", "c45", "c47", "c48" -> 2;
+                case "c46", "c49" -> 3;
                 default -> 1;
             };
             assertThat(s.floor().robotStarts()).as(c.id()).hasSize(robots);
