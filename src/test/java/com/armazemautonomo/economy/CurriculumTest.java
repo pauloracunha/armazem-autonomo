@@ -570,11 +570,17 @@ public class CurriculumTest {
                 Arguments.of("c53", "", List.of(DESFAZER)),
                 Arguments.of("c54", "", List.of(CHEGADA)),
                 Arguments.of("c55", "", List.of(DESPACHOS)),
-                Arguments.of("c56", "", List.of(BFS_C18 + LOOP_C10.formatted("""
-                        ir(shelf_x(item), shelf_y(item))
-                        pick()
-                        ir(dock_x(), dock_y())
-                        drop()"""))));
+                Arguments.of("c56", "", List.of(PISO)),
+                Arguments.of("c57", "", List.of(VIZINHAS + "print(vizinhas(x(), y()))\nprint(vizinhas(dock_x(), dock_y()))\n")),
+                Arguments.of("c58", "", List.of(TINTA)),
+                Arguments.of("c59", "", List.of(ONDAS + """
+                        let dist = ondas(dock_x(), dock_y())
+                        print(dist[dock_y()][dock_x()])
+                        print(dist[y()][x()])
+                        print(dist[shelf_y("caixa")][shelf_x("caixa")])
+                        print(dist[shelf_y("chip")][shelf_x("chip")])
+                        """)),
+                Arguments.of("c60", "", List.of(LABIRINTO)));
     }
 
     static final String PROCURAR = """
@@ -714,43 +720,98 @@ public class CurriculumTest {
             end
             """;
 
-    /** c18: busca em largura a partir do alvo; o robô anda para o vizinho mais perto dele. */
-    static final String BFS_C18 = """
-            fn idx(x, y)
-              return y * width() + x
+    static final String PISO = """
+            let mapa = []
+            for cy in 0..height() do
+              let linha = []
+              for cx in 0..width() do
+                if wall(cx, cy) then push(linha, 1) else push(linha, 0) end
+              end
+              push(mapa, linha)
             end
-            fn mapa(tx, ty)
-              let dist = []
-              for i in 0..width() * height() do push(dist, -1) end
-              dist[idx(tx, ty)] = 0
+            for linha in mapa do print(linha) end
+            print(mapa[0][0])
+            print(mapa[y()][x()])
+            print(mapa[1][3])
+            """;
+
+    static final String VIZINHAS = """
+            fn vizinhas(cx, cy)
+              let livres = []
+              for d in [[0, -1], [0, 1], [-1, 0], [1, 0]] do
+                let nx = cx + d[0]
+                let ny = cy + d[1]
+                if not wall(nx, ny) then push(livres, [nx, ny]) end
+              end
+              return livres
+            end
+            fn matriz(valor)
+              let linhas = []
+              for cy in 0..height() do
+                let linha = []
+                for cx in 0..width() do push(linha, valor) end
+                push(linhas, linha)
+              end
+              return linhas
+            end
+            """;
+
+    static final String TINTA = VIZINHAS + """
+            let visto = matriz(false)
+            let fila = [[dock_x(), dock_y()]]
+            visto[dock_y()][dock_x()] = true
+            let total = 0
+            while len(fila) > 0 do
+              let casa = remove(fila, 0)
+              total = total + 1
+              for v in vizinhas(casa[0], casa[1]) do
+                if not visto[v[1]][v[0]] then
+                  visto[v[1]][v[0]] = true
+                  push(fila, v)
+                end
+              end
+            end
+            print(total)
+            """;
+
+    /** c59: busca em largura a partir do alvo. */
+    static final String ONDAS = VIZINHAS + """
+            fn ondas(tx, ty)
+              let dist = matriz(-1)
+              dist[ty][tx] = 0
               let fila = [[tx, ty]]
               while len(fila) > 0 do
                 let casa = remove(fila, 0)
-                for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] do
-                  let nx = casa[0] + d[0]
-                  let ny = casa[1] + d[1]
-                  if not wall(nx, ny) and dist[idx(nx, ny)] == -1 then
-                    dist[idx(nx, ny)] = dist[idx(casa[0], casa[1])] + 1
-                    push(fila, [nx, ny])
+                for v in vizinhas(casa[0], casa[1]) do
+                  if dist[v[1]][v[0]] == -1 then
+                    dist[v[1]][v[0]] = dist[casa[1]][casa[0]] + 1
+                    push(fila, v)
                   end
                 end
               end
               return dist
             end
-            fn perto(dist, nx, ny, aqui)
-              return not wall(nx, ny) and dist[idx(nx, ny)] == aqui - 1
+            """;
+
+    /** c60: o robô anda sempre para uma vizinha um passo mais perto do alvo. */
+    static final String LABIRINTO = ONDAS + """
+            fn perto(dist, nx, ny)
+              return not wall(nx, ny) and dist[ny][nx] == dist[y()][x()] - 1
             end
             fn ir(tx, ty)
-              let dist = mapa(tx, ty)
+              let dist = ondas(tx, ty)
               while x() != tx or y() != ty do
-                let aqui = dist[idx(x(), y())]
-                if perto(dist, x() + 1, y(), aqui) then move(east)
-                elif perto(dist, x() - 1, y(), aqui) then move(west)
-                elif perto(dist, x(), y() + 1, aqui) then move(south)
+                if perto(dist, x() + 1, y()) then move(east)
+                elif perto(dist, x() - 1, y()) then move(west)
+                elif perto(dist, x(), y() + 1) then move(south)
                 else move(north) end
               end
             end
-            """;
+            """ + LOOP_C10.formatted("""
+            ir(shelf_x(item), shelf_y(item))
+            pick()
+            ir(dock_x(), dock_y())
+            drop()""");
 
     @Test
     void listasSaoNecessariasQuandoCadaEstanteTemUmaCaixa() {
@@ -775,8 +836,95 @@ public class CurriculumTest {
 
     @Test
     void andarNaDirecaoDoAlvoPrendeORoboNoLabirinto() {
-        RunResult result = play("c56", "", List.of(DESVIO));
-        assertThat(result.delivered()).isLessThan(result.totalOrders());
+        String reto = DESVIO + LOOP_C10.formatted("ir(shelf_x(item), shelf_y(item)) pick() ir(dock_x(), dock_y()) drop()");
+        for (int i = 0; i < Curriculum.find("c60").orElseThrow().caseCount(); i++) {
+            RunResult result = play("c60", "", List.of(reto), i);
+            assertThat(result.delivered()).as("caso %d", i + 1).isLessThan(result.totalOrders());
+        }
+    }
+
+    @Test
+    void matrizEVizinhosExigemLinhaAntesDaColuna() {
+        assertThat(firstFailure("c56", "", List.of(PISO.replace("mapa[y()][x()]", "mapa[x()][y()]")))).startsWith("caso 1");
+        assertThat(firstFailure("c56", "", List.of(PISO.replace("mapa[1][3]", "mapa[3][1]")))).startsWith("caso 1");
+        // a mesma lista em todas as linhas
+        String mesmaLista = PISO.replace("  let linha = []\n", "").replace("let mapa = []", "let mapa = []\nlet linha = []");
+        assertThat(firstFailure("c56", "", List.of(mesmaLista))).startsWith("caso 1");
+        String respostaFixa = "for l in 0..5 do print(0) end";
+        assertThat(firstFailure("c56", "", List.of(respostaFixa))).startsWith("caso 1");
+
+        String vizinhas = solution("c57").get(1);
+        assertThat(firstFailure("c57", "", List.of(vizinhas.replace("if not wall(nx, ny) then push(livres, [nx, ny]) end",
+                "push(livres, [nx, ny])")))).startsWith("caso 1");
+        // trocar o sentido de y inverte cima e baixo
+        assertThat(firstFailure("c57", "", List.of(vizinhas.replace("[[0, -1], [0, 1]", "[[0, 1], [0, -1]")))).startsWith("caso 1");
+        // uma matriz própria, sem conferir os limites, quebra na borda do segundo galpão
+        String semLimites = PISO.substring(0, PISO.indexOf("for linha in mapa")) + vizinhas.replace("not wall(nx, ny)", "mapa[ny][nx] == 0");
+        assertThat(firstFailure("c57", "", List.of(semLimites))).startsWith("caso 2");
+    }
+
+    @Test
+    void tintaContaCadaCasaAlcancavelUmaVez() {
+        // contar todas as casas livres inclui as isoladas
+        String todas = """
+                let total = 0
+                for cy in 0..height() do
+                  for cx in 0..width() do
+                    if not wall(cx, cy) then total = total + 1 end
+                  end
+                end
+                print(total)
+                """;
+        assertThat(firstFailure("c58", "", List.of(todas))).startsWith("caso 1");
+        // marcar só ao sair da fila conta duas vezes a casa que fecha o círculo
+        String marcaTarde = TINTA.replace("      visto[v[1]][v[0]] = true\n", "")
+                .replace("total = total + 1", "total = total + 1\n  visto[casa[1]][casa[0]] = true");
+        assertThat(marcaTarde).isNotEqualTo(TINTA);
+        assertThat(firstFailure("c58", "", List.of(marcaTarde))).startsWith("caso 1");
+        assertThat(firstFailure("c58", "", List.of("print(10)"))).startsWith("caso 2");
+    }
+
+    @Test
+    void ondasPrecisamDaFilaEDoContorno() {
+        String ondas = solution("c59").get(1);
+        String linhaReta = DISTANCIA + """
+                print(0)
+                print(distancia(dock_x(), x()) + distancia(dock_y(), y()))
+                print(distancia(dock_x(), shelf_x("caixa")) + distancia(dock_y(), shelf_y("caixa")))
+                print(-1)
+                """;
+        assertThat(firstFailure("c59", "", List.of(linhaReta))).startsWith("caso 1");
+        // com pilha no lugar da fila, a primeira distância não é a menor
+        assertThat(firstFailure("c59", "", List.of(ondas.replace("remove(fila, 0)", "pop(fila)")))).isNotNull();
+        assertThat(firstFailure("c59", "", List.of("print(0) print(1) print(6) print(-1)"))).startsWith("caso 2");
+    }
+
+    @Test
+    void labirintoComUmPedidoExigeOMenorCaminho() {
+        Contract c = Curriculum.find("c60").orElseThrow();
+        assertThat(Contract.shortestDelivery(c.scenario(2))).isEqualTo(19);
+        // a busca em profundidade entrega tudo, mas dá voltas
+        String comPilha = LABIRINTO.replace("remove(fila, 0)", "pop(fila)");
+        assertThat(firstFailure("c60", "", List.of(comPilha))).startsWith("caso 3").contains("passos", "19");
+        // esperar não conta como passo; andar à toa conta
+        assertThat(firstFailure("c60", "", List.of("wait() wait()\n" + LABIRINTO))).isNull();
+        assertThat(firstFailure("c60", "", List.of("if order_count() == 1 then move(east) move(west) end\n" + LABIRINTO))).startsWith("caso 3").contains("21");
+        // refazer a busca a cada passo é desperdício, mas cabe no limite de operações
+        String refaz = LABIRINTO.replace("while x() != tx or y() != ty do", "while x() != tx or y() != ty do\n    dist = ondas(tx, ty)");
+        assertThat(firstFailure("c60", "", List.of(refaz))).isNull();
+        // desafio extra: guardar o mapa de distâncias da doca
+        String reaproveita = LABIRINTO.replace("fn ir(tx, ty)\n  let dist = ondas(tx, ty)", "let da_doca = ondas(dock_x(), dock_y())\nfn ir(tx, ty, dist)")
+                .replace("ir(shelf_x(item), shelf_y(item))", "ir(shelf_x(item), shelf_y(item), ondas(shelf_x(item), shelf_y(item)))")
+                .replace("ir(dock_x(), dock_y())\n", "ir(dock_x(), dock_y(), da_doca)\n");
+        assertThat(firstFailure("c60", "", List.of(reaproveita))).isNull();
+    }
+
+    /** O que a V20 faz com quem concluiu Caminho mais curto: as aulas contam, o chefão não. */
+    @Test
+    void quemConcluiuOProvisorioSoTemOChefaoPendente() {
+        Set<String> done = before("c60");
+        assertThat(Curriculum.current(done)).map(Contract::id).contains("c60");
+        assertThat(Curriculum.learned(done)).contains("wall", "width", "height");
     }
 
     /** c14: anda na horizontal primeiro; %s decide o que fazer quando move() é bloqueado. */

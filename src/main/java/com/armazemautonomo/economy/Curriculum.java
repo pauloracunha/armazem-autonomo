@@ -46,7 +46,8 @@ public final class Curriculum {
             new Chapter(6, "Encontrar erros", "Detetive", "c32", "c36"),
             new Chapter(7, "Trabalhar com dados", "Inventarista", "c37", "c43"),
             new Chapter(8, "Coordenar robôs", "Coordenador", "c44", "c49"),
-            new Chapter(9, "Construir algoritmos", "Analista", "c50", "c55"));
+            new Chapter(9, "Construir algoritmos", "Analista", "c50", "c55"),
+            new Chapter(10, "Resolver problemas avançados", "Mestre de rotas", "c56", "c60"));
 
     /** Contratos que começam com um código com defeito: o código inicial é o que o jogador conserta. */
     private static final Set<String> BROKEN = Set.of("c32", "c33", "c34", "c35", "c36");
@@ -1253,32 +1254,170 @@ public final class Curriculum {
                                 List.of("[\"chip\", \"tela\", \"caixa\"]", "16", "[\"chip\", \"caixa\", \"tela\"]", "18"))),
                 Checks.console("[\"tela\", \"caixa\", \"chip\"]", "22", "[\"chip\", \"tela\", \"caixa\"]", "18"));
 
-        // Provisório: é a busca em largura do capítulo 10, que vai substituí-lo.
-        add("c56", "Caminho mais curto",
-                "As estantes estão no meio de um labirinto. Andar na direção do alvo leva o robô a um beco.",
-                List.of("Desenhe as casas vizinhas da doca. Compare com a fila impressa. Por que uma parede fica de fora?",
-                        "A busca em largura acha o menor caminho: parte do alvo com distância 0, dá 1 aos vizinhos, 2 aos "
-                                + "vizinhos deles, e assim por diante. Depois o robô anda sempre para o vizinho de distância menor.",
-                        "wall(x, y) diz se a casa é parede; width() e height() dão o tamanho do galpão. Guarde uma distância "
-                                + "por casa numa lista só: numere as casas linha por linha, e a casa (x, y) fica na posição "
-                                + "y * width() + x.",
-                        "As casas a visitar esperam numa fila: push põe no fim e remove(fila, 0) tira a primeira. Cálculos "
-                                + "grandes cabem num tick: as operações que o robô não usa acumulam, até 100 mil."),
+        // Capítulo 10 · Resolver problemas avançados. Um robô só: cada passo custa um tick, então basta contar passos.
+        add("c56", "Desenhar o piso",
+                "Monte uma matriz do galpão com 1 nas paredes e 0 nas casas livres. Imprima cada linha, de cima para baixo. Depois imprima o valor de três casas: o canto (0, 0), a casa do robô e a casa (3, 1).",
+                List.of("Num galpão de 7 colunas e 5 linhas, quantas listas a matriz tem? E quantos valores cada uma guarda?",
+                        "Matriz é uma tabela de linhas e colunas. Aqui ela é uma lista de linhas, e cada linha é outra lista.",
+                        "wall(x, y) diz se a casa é parede. width() conta as colunas e height() conta as linhas do galpão.",
+                        "Para ler uma casa, a linha vem primeiro: mapa[y][x]. É o contrário de wall(x, y), e trocar os dois é o erro mais comum.",
+                        "Crie uma lista nova para cada linha, dentro do laço. Se a mesma lista entrar várias vezes na matriz, mudar uma linha muda todas."),
                 """
-                        let fila = [[dock_x(), dock_y()]]
-                        let casa = remove(fila, 0)
-                        for d in [[1, 0], [-1, 0], [0, 1], [0, -1]] do
-                          let nx = casa[0] + d[0]
-                          let ny = casa[1] + d[1]
-                          if not wall(nx, ny) then
-                            push(fila, [nx, ny])
+                        let tabela = []
+                        for linha in 0..2 do
+                          let nova = []
+                          for coluna in 0..3 do
+                            push(nova, linha * 10 + coluna)
                           end
+                          push(tabela, nova)
                         end
-                        print(fila)""",
+                        print(tabela)
+                        print(tabela[1][2])
+                        print(wall(0, 0))""",
                 List.of("wall", "width", "height"),
-                "Comece com width() * height() valores iguais a -1 (casa ainda não visitada). Marque o alvo com 0. Enquanto houver casas na fila, retire a primeira. Para cada vizinha livre ainda com -1, registre a distância da casa atual mais 1 antes de colocá-la na fila.",
+                "O laço de fora percorre y de 0 até height(), e o de dentro percorre x de 0 até width(). Se wall(x, y), ponha 1 na linha; senão, ponha 0. A casa do robô é mapa[y()][x()].",
                 "",
-                150,
+                110,
+                List.of("#######",
+                        "#D.#..#",
+                        "#.....#",
+                        "#R.#..#",
+                        "#######"),
+                List.of(), 10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("#####",
+                                "#...#",
+                                "#.#.#",
+                                "#D#.#",
+                                "#..R#",
+                                "#####"), List.of(), null,
+                        List.of("[1, 1, 1, 1, 1]", "[1, 0, 0, 0, 1]", "[1, 0, 1, 0, 1]", "[1, 0, 1, 0, 1]",
+                                "[1, 0, 0, 0, 1]", "[1, 1, 1, 1, 1]", "1", "0", "0"))),
+                Checks.console("[1, 1, 1, 1, 1, 1, 1]", "[1, 0, 0, 1, 0, 0, 1]", "[1, 0, 0, 0, 0, 0, 1]",
+                        "[1, 0, 0, 1, 0, 0, 1]", "[1, 1, 1, 1, 1, 1, 1]", "1", "0", "1"));
+
+        add("c57", "Portas ao redor",
+                "Escreva uma função que recebe uma casa e devolve a lista das vizinhas livres, na ordem cima, baixo, esquerda e direita. Cada vizinha é um par [x, y]. Imprima as vizinhas da casa do robô e depois as da doca.",
+                List.of("Quantas saídas tem um beco? E um cruzamento?",
+                        "Cada casa tem até quatro vizinhas. Para cima, y diminui 1. Para baixo, y aumenta 1. Para os lados, só x muda.",
+                        "can_move só responde sobre a casa onde o robô está. wall(x, y) responde sobre qualquer casa, sem sair do lugar.",
+                        "Um dos galpões não tem parede em volta, e o robô começa na borda. Fora do galpão wall responde true. Já uma matriz sua daria erro se o índice não existisse."),
+                """
+                        for d in [[0, -1], [1, 0]] do
+                          let nx = x() + d[0]
+                          let ny = y() + d[1]
+                          print([nx, ny])
+                          print(wall(nx, ny))
+                        end""",
+                List.of(),
+                "Percorra as quatro diferenças [[0, -1], [0, 1], [-1, 0], [1, 0]]. Some cada uma à casa recebida e use push para guardar [nx, ny] só quando não for parede.",
+                "",
+                120,
+                List.of("#######",
+                        "#D#.#.#",
+                        "#..R..#",
+                        "###.###",
+                        "#######"),
+                List.of(), 10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("..R..",
+                                ".#.#.",
+                                "....D"), List.of(), null,
+                        List.of("[[2, 1], [1, 0], [3, 0]]", "[[4, 1], [3, 2]]"))),
+                Checks.console("[[3, 1], [3, 3], [2, 2], [4, 2]]", "[[1, 2]]"));
+
+        add("c58", "Rastro de tinta",
+                "Imagine tinta derramada na doca, espalhando-se de casa em casa. Conte quantas casas ela alcança, incluindo a doca, e imprima o total. O robô não precisa andar.",
+                List.of("Num caminho circular, a tinta chega à mesma casa por dois lados. Como contá-la uma vez só?",
+                        "Comece com a doca numa fila. Retire a primeira casa, olhe as vizinhas livres e ponha as novas no fim da fila. Quando a fila esvaziar, a tinta parou.",
+                        "Marque a casa como visitada no momento em que ela entra na fila. Se marcar só ao sair, outra vizinha pode colocá-la de novo antes disso.",
+                        "Guarde as marcas numa matriz do tamanho do galpão, como no contrato 56. Consultar visto[y][x] é mais rápido do que procurar a casa numa lista.",
+                        "Casas cercadas por paredes ficam sem tinta. Por isso contar todas as casas livres não resolve."),
+                """
+                        // um corredor de 4 casas, numeradas de 0 a 3
+                        let visto = [false, true, false, false]
+                        let fila = [1]
+                        while len(fila) > 0 do
+                          let casa = remove(fila, 0)
+                          print(casa)
+                          for v in [casa - 1, casa + 1] do
+                            if v >= 0 and v < 4 and not visto[v] then
+                              visto[v] = true
+                              push(fila, v)
+                            end
+                          end
+                        end""",
+                List.of(),
+                "Monte a matriz visto com false em tudo e marque a doca. Some 1 ao total para cada casa retirada da fila. Uma vizinha só entra se não for parede e se visto[ny][nx] ainda for false.",
+                "",
+                140,
+                List.of("########",
+                        "#D...#.#",
+                        "#.##.#.#",
+                        "#R...###",
+                        "########"),
+                List.of(), 10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("#########",
+                                "#..#...##",
+                                "#.D..#.R#",
+                                "#..#...##",
+                                "####.####",
+                                "##.....##",
+                                "#########"), List.of(), null, List.of("22"))),
+                Checks.console("10"));
+
+        add("c59", "Ondas de distância",
+                "Calcule quantos passos separam a doca de cada casa. Imprima quatro distâncias, nesta ordem: a da própria doca, a do robô, a da estante de caixa e a da estante de chip. Uma casa sem caminho vale -1.",
+                List.of("Se uma casa está a 3 passos da doca, que distâncias as vizinhas dela podem ter?",
+                        "É o rastro de tinta com um número no lugar da marca. A doca vale 0, as vizinhas valem 1, as vizinhas delas valem 2, e assim por diante.",
+                        "Essa busca por camadas se chama busca em largura, ou BFS. A fila garante que as casas mais perto saem antes, então a primeira distância que uma casa recebe já é a menor.",
+                        "Comece a matriz com -1 em tudo. O -1 faz dois papéis: diz que a casa ainda não foi visitada e, no fim, que não há caminho até ela.",
+                        "Paredes obrigam a dar a volta. Por isso subtrair as colunas, como no contrato 29, não serve aqui."),
+                """
+                        // um corredor de 4 casas: a partida é a casa 1
+                        let dist = [-1, 0, -1, -1]
+                        let casa = 1
+                        dist[casa - 1] = dist[casa] + 1
+                        dist[casa + 1] = dist[casa] + 1
+                        print(dist)""",
+                List.of(),
+                "Ao retirar a casa [cx, cy] da fila, olhe as vizinhas livres. Se dist[ny][nx] == -1, guarde dist[cy][cx] + 1 e ponha a vizinha na fila. A distância do robô é dist[y()][x()].",
+                "",
+                160,
+                List.of("########",
+                        "#RD#a#b#",
+                        "#..#.###",
+                        "#......#",
+                        "########"),
+                List.of(), 10, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("#########",
+                                "#a#..b..#",
+                                "###.###.#",
+                                "#D......#",
+                                "#..###.R#",
+                                "#########"), List.of(), null, List.of("0", "7", "-1", "6"))),
+                Checks.console("0", "1", "6", "-1"));
+
+        add("c60", "O labirinto",
+                "Entregue todos os pedidos em dois labirintos. No terceiro mapa há um pedido só, e o robô precisa usar o menor número de passos possível, da partida à estante e da estante à doca.",
+                List.of("O robô está numa casa com distância 5 até o alvo. Para qual vizinha ele deve ir?",
+                        "Chefão da trilha: nenhum comando novo. Ir na direção do alvo termina num beco, então calcule antes de andar.",
+                        "Faça a busca em largura partindo do alvo, não do robô. Assim cada casa sabe quantos passos faltam, e basta andar para uma vizinha com valor um menor.",
+                        "São duas buscas por entrega: uma com a estante como alvo e outra com a doca. Uma função ir(tx, ty) serve para as duas.",
+                        "Cálculos grandes cabem num tick: as operações que o robô não usa acumulam, até 100 mil.",
+                        "Desafio extra: a doca e as paredes não mudam de lugar. Guarde o mapa de distâncias dela e calcule uma vez só."),
+                """
+                        // um corredor de 4 casas: o alvo é a casa 3
+                        let dist = [3, 2, 1, 0]
+                        let casa = 0
+                        while dist[casa] > 0 do
+                          if dist[casa + 1] == dist[casa] - 1 then
+                            casa = casa + 1
+                          end
+                          print(casa)
+                        end""",
+                List.of(),
+                "Transforme a busca do contrato 59 numa função que recebe o alvo e devolve a matriz. Em ir(tx, ty), enquanto não chegar, procure a direção cuja vizinha não é parede e vale dist[y()][x()] - 1.",
+                "",
+                250,
                 List.of("#############",
                         "#D....#....a#",
                         "####.##.###.#",
@@ -1287,7 +1426,26 @@ public final class Curriculum {
                         "#...#....#b.#",
                         "#############"),
                 List.of(new Arrival("caixa", 0), new Arrival("chip", 0), new Arrival("caixa", 0), new Arrival("chip", 0)),
-                220, Scenario.Rules.NORMAL);
+                300, Scenario.Rules.NORMAL,
+                List.of(new Contract.Case(List.of("#############",
+                                "#.....#....a#",
+                                "#.###.#.###.#",
+                                "#...#D#..c#.#",
+                                "#.#.###.#.#.#",
+                                "#R#.....#..b#",
+                                "#############"),
+                                List.of(new Arrival("caixa", 0), new Arrival("tela", 0), new Arrival("chip", 0), new Arrival("caixa", 0)),
+                                null, null),
+                        new Contract.Case(List.of("###########",
+                                "#R........#",
+                                "#.#.#####.#",
+                                "#.#.#...#.#",
+                                "#.#...#a..#",
+                                "#.#####.#.#",
+                                "#D......#.#",
+                                "###########"),
+                                List.of(new Arrival("caixa", 0)), null, null)),
+                Checks.rules(Rule.SHORTEST_ROUTE_IF_SINGLE_ORDER));
     }
 
     private Curriculum() {
